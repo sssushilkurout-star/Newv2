@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "NearKart Admin",
+    "slug": "nearkart-admin",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "icon": "./nearkart-icon.png",
+    "splash": {
+      "image": "./nearkart-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0645C0"
+    },
+    "android": {
+      "package": "com.nearkart.admin",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./nearkart-icon.png",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "sounds": [
+            "./nearkart_notification.wav"
+          ]
+        }
+      ]
+    ]
+  }
+}
