@@ -528,7 +528,7 @@ export default function App() {
     try {
       const activeSession = await getValidAdminSession(session);
       if (!selectedShopCategoryId) throw new Error('Pehle parent Shop Category select karo.');
-      const duplicate = productCategories.some((item) => item.name.trim().toLowerCase() === name.toLowerCase() && item.id !== editingCategoryId && item.shop_category_id === selectedShopCategoryId);
+      const duplicate = productCategories.some((item) => item.name.trim().toLowerCase() === name.toLowerCase() && item.id !== editingCategoryId);
       if (duplicate) throw new Error('Is Shop Category ke andar ye Product Category pehle se maujood hai.');
       const oldCategory = productCategories.find(item => item.id === editingCategoryId);
       const iconName = categoryIconManual ? categoryIcon : categoryIconForName(name);
@@ -539,7 +539,7 @@ export default function App() {
         await request('/rest/v1/product_categories?id=eq.' + encodeURIComponent(categoryId), 'PATCH', body, activeSession.access_token);
       } else {
         await request('/rest/v1/product_categories', 'POST', { ...body, created_by: activeSession.user.id, is_active: true }, activeSession.access_token);
-        const createdRows = await request('/rest/v1/product_categories?select=id&name=eq.' + encodeURIComponent(name), 'GET', undefined, activeSession.access_token);
+        const createdRows = await request('/rest/v1/product_categories?select=id&name=eq.' + encodeURIComponent(name) + '&shop_category_id=eq.' + encodeURIComponent(selectedShopCategoryId), 'GET', undefined, activeSession.access_token);
         categoryId = Array.isArray(createdRows) ? createdRows[0]?.id : null;
       }
       if (!categoryId) throw new Error('Category save ho gayi, lekin uski ID load nahi hui. Dobara edit karke units assign karo.');
