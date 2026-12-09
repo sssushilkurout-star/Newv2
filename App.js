@@ -177,6 +177,12 @@ export default function App() {
   const [masterSearch, setMasterSearch] = useState('');
   const [masterFilter, setMasterFilter] = useState('All');
   const [editingMasterId, setEditingMasterId] = useState(null);
+  const [shopCategories, setShopCategories] = useState([]);
+  const [shopCategoryName, setShopCategoryName] = useState('');
+  const [shopCategoryOrder, setShopCategoryOrder] = useState('10');
+  const [editingShopCategoryId, setEditingShopCategoryId] = useState(null);
+  const [shopCategorySaving, setShopCategorySaving] = useState(false);
+  const [selectedShopCategoryId, setSelectedShopCategoryId] = useState('');
   const [productCategories, setProductCategories] = useState([]);
   const [categoryName, setCategoryName] = useState('');
   const [categoryOrder, setCategoryOrder] = useState('10');
@@ -273,12 +279,52 @@ export default function App() {
     } finally { setMasterLoading(false); }
   }, [session]);
 
+  const loadShopCategories = useCallback(async (activeSession) => {
+    const s = activeSession || session;
+    if (!s?.access_token) return;
+    try {
+      const rows = await request('/rest/v1/shop_categories?select=id,name,icon_name,image_url,is_active,sort_order&order=sort_order.asc,name.asc', 'GET', undefined, s.access_token);
+      setShopCategories(Array.isArray(rows) ? rows : []);
+    } catch (e) { if (e.status === 401) { await clearAdminSession(); setSession(null); Alert.alert('Login expired', 'Please dobara login karo.'); } else Alert.alert('Shop categories load nahi hui', e.message); }
+  }, [session]);
+
+  const saveShopCategory = async () => {
+    const name = shopCategoryName.trim().replace(/\\s+/g, ' ');
+    if (!name) { Alert.alert('Name required', 'Shop Category ka naam enter karo.'); return; }
+    setShopCategorySaving(true);
+    try {
+      const activeSession = await getValidAdminSession(session);
+      const duplicate = shopCategories.some(x => x.name.trim().toLowerCase() === name.toLowerCase() && x.id !== editingShopCategoryId);
+      if (duplicate) throw new Error('Ye Shop Category pehle se maujood hai.');
+      const body = { name, icon_name: categoryIconForName(name), sort_order: Math.max(0, Number(shopCategoryOrder) || 0), updated_at: new Date().toISOString() };
+      if (editingShopCategoryId) await request('/rest/v1/shop_categories?id=eq.' + encodeURIComponent(editingShopCategoryId), 'PATCH', body, activeSession.access_token);
+      else await request('/rest/v1/shop_categories', 'POST', { ...body, created_by: activeSession.user.id, is_active: true }, activeSession.access_token);
+      setShopCategoryName(''); setShopCategoryOrder(String((shopCategories.length + 1) * 10)); setEditingShopCategoryId(null);
+      await Promise.all([loadShopCategories(activeSession), loadCategories(activeSession)]);
+      Alert.alert('Saved', 'Shop Category save ho gayi.');
+    } catch (e) { Alert.alert('Shop Category save nahi hui', e.message); }
+    finally { setShopCategorySaving(false); }
+  };
+
+  const toggleShopCategoryActive = (item) => {
+    const nextActive = !item.is_active;
+    Alert.alert(nextActive ? 'Restore Shop Category?' : 'Deactivate Shop Category?', nextActive ? 'Shop Category dobara available hogi.' : 'Is category ke existing products delete nahi honge.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: nextActive ? 'Restore' : 'Deactivate', onPress: async () => {
+        setShopCategorySaving(true);
+        try { const activeSession = await getValidAdminSession(session); await request('/rest/v1/shop_categories?id=eq.' + encodeURIComponent(item.id), 'PATCH', { is_active: nextActive, updated_at: new Date().toISOString() }, activeSession.access_token); await Promise.all([loadShopCategories(activeSession), loadCategories(activeSession)]); }
+        catch (e) { Alert.alert('Shop Category update nahi hui', e.message); }
+        finally { setShopCategorySaving(false); }
+      }}
+    ]);
+  };
+
   const loadCategories = useCallback(async (activeSession) => {
     const s = activeSession || session;
     if (!s?.access_token) return;
     setCategoriesLoading(true);
     try {
-      const data = await request('/rest/v1/product_categories?select=id,name,icon_name,image_url,banner_url,is_active,sort_order&order=sort_order.asc,name.asc', 'GET', undefined, s.access_token);
+      const data = await request('/rest/v1/product_categories?select=id,name,icon_name,image_url,banner_url,is_active,sort_order,shop_category_id&order=sort_order.asc,name.asc', 'GET', undefined, s.access_token);
       setProductCategories(Array.isArray(data) ? data : []);
     } catch (e) {
       if (e.status === 401) {
@@ -481,12 +527,13 @@ export default function App() {
     setCategorySaving(true);
     try {
       const activeSession = await getValidAdminSession(session);
-      const duplicate = productCategories.some((item) => item.name.trim().toLowerCase() === name.toLowerCase() && item.id !== editingCategoryId);
-      if (duplicate) throw new Error('Ye category pehle se maujood hai.');
+      if (!selectedShopCategoryId) throw new Error('Pehle parent Shop Category select karo.');
+      const duplicate = productCategories.some((item) => item.name.trim().toLowerCase() === name.toLowerCase() && item.id !== editingCategoryId && item.shop_category_id === selectedShopCategoryId);
+      if (duplicate) throw new Error('Is Shop Category ke andar ye Product Category pehle se maujood hai.');
       const oldCategory = productCategories.find(item => item.id === editingCategoryId);
       const iconName = categoryIconManual ? categoryIcon : categoryIconForName(name);
       const imageUrl = await uploadCategoryAsset(categoryPhoto, 'product-category-icons', activeSession) || oldCategory?.image_url || null;
-      const body = { name, icon_name: iconName, image_url: imageUrl, sort_order: Math.max(0, Number(categoryOrder) || 0), updated_at: new Date().toISOString() };
+      const body = { name, shop_category_id: selectedShopCategoryId, icon_name: iconName, image_url: imageUrl, sort_order: Math.max(0, Number(categoryOrder) || 0), updated_at: new Date().toISOString() };
       let categoryId = editingCategoryId;
       if (categoryId) {
         await request('/rest/v1/product_categories?id=eq.' + encodeURIComponent(categoryId), 'PATCH', body, activeSession.access_token);
@@ -506,7 +553,7 @@ export default function App() {
       if (addIds.length) {
         await request('/rest/v1/product_category_units', 'POST', addIds.map(unit_id => ({ category_id: categoryId, unit_id })), activeSession.access_token);
       }
-      setCategoryName(''); setCategoryOrder(String((productCategories.length + 1) * 10));
+      setCategoryName(''); setSelectedShopCategoryId(''); setCategoryOrder(String((productCategories.length + 1) * 10));
       setCategoryIcon('apps-outline'); setCategoryIconManual(false); setCategoryPhoto(null);
       setSelectedCategoryUnitIds([]); setEditingCategoryId(null);
       await Promise.all([loadCategories(activeSession), loadCategoryUnits(activeSession)]);
@@ -647,7 +694,7 @@ export default function App() {
           if (parsed?.access_token) {
             const activeSession = await getValidAdminSession(parsed);
             setSession(activeSession);
-            await Promise.all([loadRequests(activeSession), loadShopManagement(activeSession), loadMasterProducts(activeSession), loadCategories(activeSession), loadCategoryUnits(activeSession)]);
+            await Promise.all([loadRequests(activeSession), loadShopManagement(activeSession), loadMasterProducts(activeSession), loadShopCategories(activeSession), loadCategories(activeSession), loadCategoryUnits(activeSession)]);
           }
         }
       } catch (e) {}
@@ -671,7 +718,7 @@ export default function App() {
       setSession(next);
       await writeAdminSession(JSON.stringify(next));
       setPassword('');
-      await Promise.all([loadRequests(next), loadShopManagement(next), loadMasterProducts(next), loadCategories(next), loadCategoryUnits(next)]);
+      await Promise.all([loadRequests(next), loadShopManagement(next), loadMasterProducts(next), loadShopCategories(next), loadCategories(next), loadCategoryUnits(next)]);
     } catch (e) {
       Alert.alert('Login failed', e.message);
     } finally {
@@ -776,7 +823,7 @@ export default function App() {
           <Text style={[styles.tabText, activeTab === 'catalogue' && styles.tabTextActive]}>▦  Products</Text>
           <Text style={[styles.tabHint, activeTab === 'catalogue' && styles.tabHintActive]}>Catalogue</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => { setActiveTab('categories'); loadCategories(); loadCategoryUnits(); }} style={[styles.tabButton, activeTab === 'categories' && styles.tabActive]}>
+        <TouchableOpacity onPress={() => { setActiveTab('categories'); loadShopCategories(); loadCategories(); loadCategoryUnits(); }} style={[styles.tabButton, activeTab === 'categories' && styles.tabActive]}>
           <Text style={[styles.tabText, activeTab === 'categories' && styles.tabTextActive]}>☷  Shopping Cats</Text>
           <Text style={[styles.tabHint, activeTab === 'categories' && styles.tabHintActive]}>Manage</Text>
         </TouchableOpacity>
@@ -851,11 +898,35 @@ export default function App() {
           </View>
         </ScrollView>
       ) : activeTab === 'categories' ? (
-        <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={categoriesLoading} onRefresh={() => loadCategories()} />}>
+        <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={categoriesLoading} onRefresh={() => { loadShopCategories(); loadCategories(); }} />}>
           <View style={styles.card}>
-            <Text style={styles.shopName}>{editingCategoryId ? 'Edit Category' : 'Add New Category'}</Text>
+            <Text style={styles.shopName}>{editingShopCategoryId ? 'Edit Shop Category' : 'Add Shop Category'}</Text>
+            <Text style={styles.owner}>Top-level shop types such as Grocery, Beauty, Chicken, Electronics.</Text>
+            <Text style={styles.label}>SHOP CATEGORY NAME</Text>
+            <TextInput style={styles.input} value={shopCategoryName} onChangeText={setShopCategoryName} placeholder="e.g. Grocery, Beauty, Electronics" placeholderTextColor="#94a3b8" maxLength={60} />
+            <Text style={styles.label}>DISPLAY ORDER</Text>
+            <TextInput style={styles.input} value={shopCategoryOrder} onChangeText={setShopCategoryOrder} keyboardType="number-pad" placeholder="10" placeholderTextColor="#94a3b8" />
+            <TouchableOpacity style={[styles.primaryBtn, shopCategorySaving && styles.primaryDisabled]} onPress={saveShopCategory} disabled={shopCategorySaving}>
+              {shopCategorySaving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{editingShopCategoryId ? 'UPDATE SHOP CATEGORY' : 'ADD SHOP CATEGORY'}</Text>}
+            </TouchableOpacity>
+            {editingShopCategoryId ? <TouchableOpacity style={[styles.cancelBtn, { marginTop: 8 }]} onPress={() => { setEditingShopCategoryId(null); setShopCategoryName(''); }}><Text style={styles.cancelText}>Cancel edit</Text></TouchableOpacity> : null}
+          </View>
+          <View style={styles.card}>
+            <Text style={styles.shopName}>Manage Shop Categories</Text>
+            {shopCategories.map(item => <View key={item.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: '#edf1f6' }}>
+              <View style={{ flex: 1 }}><Text style={{ color: item.is_active ? '#172b4d' : '#9aa6b5', fontWeight: '900' }}>{item.name}</Text><Text style={{ color: '#64748b', fontSize: 10 }}>Order {item.sort_order} · {item.is_active ? 'ACTIVE' : 'INACTIVE'}</Text></View>
+              <TouchableOpacity onPress={() => { setEditingShopCategoryId(item.id); setShopCategoryName(item.name); setShopCategoryOrder(String(item.sort_order || 0)); }} style={{ backgroundColor: '#e7f8f3', borderRadius: 9, padding: 8 }}><Text style={{ color: '#087f70', fontWeight: '900', fontSize: 10 }}>Edit</Text></TouchableOpacity>
+              <TouchableOpacity onPress={() => toggleShopCategoryActive(item)} style={{ backgroundColor: item.is_active ? '#fff0f0' : '#edf5ff', borderRadius: 9, padding: 8 }}><Text style={{ color: item.is_active ? '#b42332' : '#2563a6', fontWeight: '900', fontSize: 10 }}>{item.is_active ? 'Deactivate' : 'Restore'}</Text></TouchableOpacity>
+            </View>)}
+          </View>
+          <View style={styles.card}>
+            <Text style={styles.shopName}>{editingCategoryId ? 'Edit Product Category' : 'Add Product Category'}</Text>
             <Text style={styles.owner}>Category management sirf NearKart Admin ke liye hai. Buyer aur Seller yahan changes nahi kar sakte.</Text>
-            <Text style={styles.label}>CATEGORY NAME</Text>
+            <Text style={styles.label}>PARENT SHOP CATEGORY</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 10 }}>
+              {shopCategories.filter(x => x.is_active || x.id === selectedShopCategoryId).map(item => <TouchableOpacity key={item.id} onPress={() => setSelectedShopCategoryId(item.id)} style={{ paddingHorizontal: 12, paddingVertical: 9, borderRadius: 18, backgroundColor: selectedShopCategoryId === item.id ? '#087f70' : '#edf2f7', borderWidth: 1, borderColor: selectedShopCategoryId === item.id ? '#087f70' : '#dce5ef' }}><Text style={{ color: selectedShopCategoryId === item.id ? '#fff' : '#52647c', fontWeight: '800', fontSize: 11 }}>{item.name}</Text></TouchableOpacity>)}
+            </View>
+            <Text style={styles.label}>PRODUCT CATEGORY NAME</Text>
             <TextInput style={styles.input} value={categoryName} onChangeText={(value) => { setCategoryName(value); if (!categoryIconManual) setCategoryIcon(categoryIconForName(value)); }} placeholder="e.g. Baby Products, Pet Care" placeholderTextColor="#94a3b8" maxLength={60} />
             <Text style={styles.label}>DISPLAY ORDER (LOW NUMBER FIRST)</Text>
             <TextInput style={styles.input} value={categoryOrder} onChangeText={setCategoryOrder} keyboardType="number-pad" placeholder="10" placeholderTextColor="#94a3b8" />
@@ -927,9 +998,9 @@ export default function App() {
                 {item.image_url ? <Image source={{ uri: item.image_url }} style={{ width: 42, height: 42, borderRadius: 10, backgroundColor: '#173b65' }} /> : <View style={{ width: 42, height: 42, borderRadius: 10, backgroundColor: '#173b65', alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 21 }}>{categoryIconEmoji(item.icon_name || categoryIconForName(item.name))}</Text></View>}
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 13, fontWeight: '900', color: item.is_active ? '#172b4d' : '#9aa6b5' }}>{item.name}</Text>
-                  <Text style={{ fontSize: 10, color: item.is_active ? '#087f70' : '#9aa6b5', marginTop: 3 }}>{item.icon_name || categoryIconForName(item.name)} · {(categoryUnitMap[item.id] || []).length} UNITS · {item.is_active ? 'ACTIVE' : 'REMOVED'}</Text>
+                  <Text style={{ fontSize: 10, color: item.is_active ? '#087f70' : '#9aa6b5', marginTop: 3 }}>{shopCategories.find(x => x.id === item.shop_category_id)?.name || 'Unassigned'} · {item.icon_name || categoryIconForName(item.name)} · {(categoryUnitMap[item.id] || []).length} UNITS · {item.is_active ? 'ACTIVE' : 'REMOVED'}</Text>
                 </View>
-                <TouchableOpacity onPress={() => { setEditingCategoryId(item.id); setCategoryName(item.name); setCategoryOrder(String(item.sort_order || 0)); setCategoryIcon(item.icon_name || categoryIconForName(item.name)); setCategoryIconManual(!!item.icon_name && item.icon_name !== categoryIconForName(item.name)); setCategoryPhoto(item.image_url ? { uri: item.image_url, dataUri: null } : null); setSelectedCategoryUnitIds(categoryUnitMap[item.id] || []); }} style={{ backgroundColor: '#e7f8f3', borderWidth: 1, borderColor: '#bfe8dc', borderRadius: 9, paddingHorizontal: 10, paddingVertical: 8 }}>
+                <TouchableOpacity onPress={() => { setEditingCategoryId(item.id); setSelectedShopCategoryId(item.shop_category_id || ''); setCategoryName(item.name); setCategoryOrder(String(item.sort_order || 0)); setCategoryIcon(item.icon_name || categoryIconForName(item.name)); setCategoryIconManual(!!item.icon_name && item.icon_name !== categoryIconForName(item.name)); setCategoryPhoto(item.image_url ? { uri: item.image_url, dataUri: null } : null); setSelectedCategoryUnitIds(categoryUnitMap[item.id] || []); }} style={{ backgroundColor: '#e7f8f3', borderWidth: 1, borderColor: '#bfe8dc', borderRadius: 9, paddingHorizontal: 10, paddingVertical: 8 }}>
                   <Text style={{ color: '#087f70', fontWeight: '900', fontSize: 10 }}>Edit</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => toggleCategoryActive(item)} style={{ backgroundColor: item.is_active ? '#fff0f0' : '#edf5ff', borderWidth: 1, borderColor: item.is_active ? '#f4cccc' : '#d5e4f5', borderRadius: 9, paddingHorizontal: 10, paddingVertical: 8 }}>
