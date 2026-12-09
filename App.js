@@ -222,6 +222,8 @@ export default function App() {
   ] }, null, 2));
   const [homeDesignSaving, setHomeDesignSaving] = useState(false);
   const [homeDesignLoading, setHomeDesignLoading] = useState(false);
+  const [uiTarget, setUiTarget] = useState('buyer');
+  const [uiScreenKey, setUiScreenKey] = useState('home');
   const [variantTemplates, setVariantTemplates] = useState([]);
   const [variantCategory, setVariantCategory] = useState('');
   const [variantProductType, setVariantProductType] = useState('General');
@@ -445,26 +447,26 @@ export default function App() {
     if (!s?.access_token) return;
     setHomeDesignLoading(true);
     try {
-      const rows = await request('/rest/v1/buyer_homepage_designs?select=id,name,status,config,version,updated_at,published_at&order=updated_at.desc', 'GET', undefined, s.access_token);
+      const path = '/rest/v1/app_ui_designs?select=id,app_target,screen_key,name,status,config,version,updated_at,published_at&app_target=eq.' + encodeURIComponent(uiTarget) + '&screen_key=eq.' + encodeURIComponent(uiScreenKey) + '&order=updated_at.desc';
+      const rows = await request(path, 'GET', undefined, s.access_token);
       const list = Array.isArray(rows) ? rows : [];
       setHomeDesigns(list);
       if (homeDesignId) {
         const current = list.find((x) => x.id === homeDesignId);
-        if (current) { setHomeDesignName(current.name); setHomeDesignConfig(JSON.stringify(current.config || { schema_version: 1, sections: [] }, null, 2)); }
+        if (current) { setHomeDesignName(current.name); setHomeDesignConfig(JSON.stringify(current.config || { schema_version: 1, page: {}, sections: [] }, null, 2)); }
+        else { setHomeDesignId(null); }
       }
     } catch (e) {
       Alert.alert('UI Design Studio load nahi hua', e.message);
     } finally { setHomeDesignLoading(false); }
-  }, [session, homeDesignId]);
+  }, [session, homeDesignId, uiTarget, uiScreenKey]);
+
+  useEffect(() => { if (session?.access_token && activeTab === 'designstudio') { setHomeDesignId(null); loadHomeDesigns(); } }, [uiTarget, uiScreenKey, activeTab]);
 
   const startNewHomeDesign = () => {
     setHomeDesignId(null);
-    setHomeDesignName('Buyer Home Design');
-    setHomeDesignConfig(JSON.stringify({ schema_version: 1, sections: [
-      { id: 'hero-banner', type: 'banner', title: 'Shop local, shop smart', subtitle: 'Discover great products near you', image_url: '', background: '#123b70', enabled: true },
-      { id: 'home-categories', type: 'categories', title: 'Shop by category', enabled: true },
-      { id: 'featured-products', type: 'products', title: 'Popular products', limit: 8, enabled: true }
-    ] }, null, 2));
+    setHomeDesignName((uiTarget === 'buyer' ? 'Buyer ' : 'Seller ') + uiScreenKey.replace(/-/g, ' ').replace(/\\b\\w/g, (x) => x.toUpperCase()) + ' Design');
+    setHomeDesignConfig(JSON.stringify({ schema_version: 1, page: { background: '#07172f', surface_color: '#122b4d', primary_color: '#1457c5', accent_color: '#20c5df', text_color: '#f3f7ff', muted_text_color: '#a9bdd8', border_radius: 16, content_spacing: 14 }, sections: [] }, null, 2));
   };
 
   const saveHomeDesign = async () => {
@@ -473,11 +475,10 @@ export default function App() {
     let config;
     try {
       config = JSON.parse(homeDesignConfig);
-      if (!config || ![1, 2].includes(Number(config.schema_version)) || !Array.isArray(config.sections)) throw new Error('schema_version: 1 ya 2 aur sections array required hai.');
-      if (config.sections.length > 20) throw new Error('Ek design mein maximum 20 sections allowed hain.');
-      const allowed = new Set(['banner','text','categories','products','shops']);
+      if (!config || Number(config.schema_version) !== 1 || typeof config.page !== 'object' || Array.isArray(config.page) || !Array.isArray(config.sections)) throw new Error('schema_version 1, page object aur sections array required hai.');
+      if (config.sections.length > 30) throw new Error('Ek screen mein maximum 30 sections allowed hain.');
       config.sections.forEach((section, index) => {
-        if (!section || !allowed.has(section.type)) throw new Error('Section ' + (index + 1) + ': unsupported type.');
+        if (!section || typeof section !== 'object') throw new Error('Section ' + (index + 1) + ' invalid hai.');
         section.id = String(section.id || ('section-' + (index + 1))).slice(0, 60);
         section.enabled = section.enabled !== false;
       });
@@ -485,18 +486,14 @@ export default function App() {
     setHomeDesignSaving(true);
     try {
       const s = await getValidAdminSession(session);
-      const body = { name, config, status: 'draft', updated_by: s.user.id, updated_at: new Date().toISOString() };
+      const body = { app_target: uiTarget, screen_key: uiScreenKey, name, config, status: 'draft', updated_by: s.user.id, updated_at: new Date().toISOString() };
       if (homeDesignId) {
-        await request('/rest/v1/buyer_homepage_designs?id=eq.' + encodeURIComponent(homeDesignId), 'PATCH', body, s.access_token);
+        await request('/rest/v1/app_ui_designs?id=eq.' + encodeURIComponent(homeDesignId), 'PATCH', body, s.access_token);
       } else {
-        await request('/rest/v1/buyer_homepage_designs', 'POST', { ...body, created_by: s.user.id }, s.access_token);
+        await request('/rest/v1/app_ui_designs', 'POST', { ...body, created_by: s.user.id }, s.access_token);
       }
-      const rows = await request('/rest/v1/buyer_homepage_designs?select=id,name,status,config,version,updated_at,published_at&order=updated_at.desc', 'GET', undefined, s.access_token);
-      const list = Array.isArray(rows) ? rows : [];
-      setHomeDesigns(list);
-      const saved = homeDesignId ? list.find((x) => x.id === homeDesignId) : list.find((x) => x.name === name && x.status === 'draft');
-      if (saved) { setHomeDesignId(saved.id); setHomeDesignName(saved.name); setHomeDesignConfig(JSON.stringify(saved.config, null, 2)); }
-      Alert.alert('Draft saved', 'Design save ho gaya. Buyer app par tab tak live nahi hoga jab tak Publish nahi karoge.');
+      await loadHomeDesigns(s);
+      Alert.alert('Draft saved', 'Design save ho gaya. App par tab tak live nahi hoga jab tak Publish nahi karoge.');
     } catch (e) { Alert.alert('Design save nahi hua', e.message); }
     finally { setHomeDesignSaving(false); }
   };
@@ -509,17 +506,22 @@ export default function App() {
       // Publishing from UI Design Studio explicitly opts the Buyer app into this custom layout.
       const publishedConfig = JSON.parse(homeDesignConfig);
       publishedConfig.page = { ...(publishedConfig.page || {}), layout_mode: 'custom' };
-      setHomeDesignConfig(JSON.stringify(publishedConfig, null, 2));
-      const rows = await request('/rest/v1/buyer_homepage_designs?select=id,status', 'GET', undefined, s.access_token);
-      for (const row of (Array.isArray(rows) ? rows : [])) {
-        if (row.status === 'published' && row.id !== homeDesignId) {
-          await request('/rest/v1/buyer_homepage_designs?id=eq.' + encodeURIComponent(row.id), 'PATCH', { status: 'draft', updated_by: s.user.id }, s.access_token);
-        }
-      }
-      await request('/rest/v1/buyer_homepage_designs?id=eq.' + encodeURIComponent(homeDesignId), 'PATCH',
-        { config: publishedConfig, status: 'published', published_at: new Date().toISOString(), updated_by: s.user.id }, s.access_token);
+      setHomeDesignConfig(JSON.  const publishHomeDesign = async () => {
+    if (!homeDesignId) { Alert.alert('Save first', 'Pehle design ko Save Draft karo.'); return; }
+    setHomeDesignSaving(true);
+    try {
+      const s = await getValidAdminSession(session);
+      const config = JSON.parse(homeDesignConfig);
+      const currentRows = await request('/rest/v1/app_ui_designs?id=eq.' + encodeURIComponent(homeDesignId) + '&select=id,app_target,screen_key,name,config,status,version', 'GET', undefined, s.access_token);
+      const current = Array.isArray(currentRows) ? currentRows[0] : null;
+      if (!current) throw new Error('Design record nahi mila. Reload karke try karo.');
+      const nextVersion = Number(current.version || 0) + 1;
+      await request('/rest/v1/app_ui_designs?app_target=eq.' + encodeURIComponent(uiTarget) + '&screen_key=eq.' + encodeURIComponent(uiScreenKey) + '&status=eq.published&id=neq.' + encodeURIComponent(homeDesignId), 'PATCH', { status: 'archived', updated_by: s.user.id }, s.access_token);
+      await request('/rest/v1/app_ui_design_versions', 'POST', { design_id: homeDesignId, version: nextVersion, name: homeDesignName, config, status: 'published', created_by: s.user.id }, s.access_token);
+      await request('/rest/v1/app_ui_designs?id=eq.' + encodeURIComponent(homeDesignId), 'PATCH',
+        { app_target: uiTarget, screen_key: uiScreenKey, name: homeDesignName, config, status: 'published', version: nextVersion, published_at: new Date().toISOString(), updated_by: s.user.id }, s.access_token);
       await loadHomeDesigns(s);
-      Alert.alert('Published', 'Buyer Home Screen par naya design publish ho gaya. Buyer app next refresh par design load karegi.');
+      Alert.alert('Published', uiTarget.toUpperCase() + ' · ' + uiScreenKey + ' design publish ho gaya. App next config refresh par ise load kar sakti hai.');
     } catch (e) { Alert.alert('Publish nahi hua', e.message); }
     finally { setHomeDesignSaving(false); }
   };
@@ -989,33 +991,45 @@ export default function App() {
       {activeTab === 'designstudio' ? (
         <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={homeDesignLoading} onRefresh={() => loadHomeDesigns()} />}>
           <View style={styles.card}>
-            <Text style={styles.shopName}>NearKart Home Screen Builder</Text>
-            <Text style={styles.owner}>Buyer app ke liye supported sections ka design banao. Draft save karne ke baad Publish karo. Sirf ek design ek waqt par live rahega.</Text>
+            <Text style={styles.shopName}>NearKart App UI Studio</Text>
+            <Text style={styles.owner}>Buyer aur Seller ke registered screens ka design config yahan manage hoga. Sirf listed controls/components app code se connected honge. Draft save karke preview/check ke baad publish karo.</Text>
+            <Text style={styles.label}>APP</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+              {['buyer','seller'].map((target) => <TouchableOpacity key={target} onPress={() => { setUiTarget(target); setHomeDesignId(null); setHomeDesigns([]); }} style={{ flex: 1, padding: 11, borderRadius: 10, backgroundColor: uiTarget === target ? '#087f70' : '#edf2f7' }}><Text style={{ textAlign: 'center', fontWeight: '900', color: uiTarget === target ? '#fff' : '#52647c' }}>{target.toUpperCase()}</Text></TouchableOpacity>)}
+            </View>
+            <Text style={styles.label}>SCREEN</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 12 }}>
+              {(uiTarget === 'buyer' ? [
+                ['home','Home'],['categories','Categories'],['search','Search'],['product-details','Product Details'],['shop-details','Shop Details'],['cart','Cart'],['checkout','Checkout'],['orders','Orders'],['wishlist','Wishlist'],['notifications','Notifications'],['profile','Profile'],['addresses','Addresses'],['bottom-navigation','Bottom Navigation']
+              ] : [
+                ['dashboard','Dashboard'],['products','Products'],['add-product','Add Product'],['bulk-products','Bulk Add'],['inventory','Inventory'],['orders','Orders'],['order-details','Order Details'],['shop-profile','Shop Profile'],['delivery','Delivery'],['deals','Offers'],['earnings','Earnings'],['analytics','Analytics'],['notifications','Notifications'],['settings','Settings'],['profile','Profile']
+              ]).map(([key,label]) => <TouchableOpacity key={key} onPress={() => { setUiScreenKey(key); setHomeDesignId(null); setHomeDesigns([]); }} style={{ paddingHorizontal: 10, paddingVertical: 8, borderRadius: 18, backgroundColor: uiScreenKey === key ? '#087f70' : '#edf2f7' }}><Text style={{ fontSize: 10, fontWeight: '800', color: uiScreenKey === key ? '#fff' : '#52647c' }}>{label}</Text></TouchableOpacity>)}
+            </View>
             <TouchableOpacity onPress={startNewHomeDesign} style={[styles.outlineBtn,{alignSelf:'flex-start'}]}><Text style={styles.outlineText}>＋ New design</Text></TouchableOpacity>
             <Text style={styles.label}>DESIGN NAME</Text>
             <TextInput style={styles.input} value={homeDesignName} onChangeText={setHomeDesignName} placeholder="Buyer Home Design" />
-            <Text style={styles.label}>HOME SCREEN LAYOUT (JSON)</Text>
+            <Text style={styles.label}>SCREEN DESIGN CONFIG (JSON)</Text>
             <TextInput style={[styles.input,{minHeight:300,textAlignVertical:'top',fontFamily:Platform.OS==='ios'?'Menlo':'monospace',fontSize:11}]} multiline autoCapitalize="none" value={homeDesignConfig} onChangeText={setHomeDesignConfig} placeholder='{"schema_version":1,"sections":[]}' />
-            <Text style={styles.owner}>Supported section types: banner, text, categories, products, shops. Sections ka order JSON array mein upar se neeche set hota hai. Maximum 20 sections.</Text>
+            <Text style={styles.owner}>Page tokens aur sections ka config. Sirf woh controls runtime mein apply honge jo selected screen ke renderer mein implemented hon.</Text>
             <TouchableOpacity style={[styles.primaryBtn,homeDesignSaving&&styles.primaryDisabled]} onPress={saveHomeDesign} disabled={homeDesignSaving}>
               {homeDesignSaving?<ActivityIndicator color="#fff"/>:<Text style={styles.primaryText}>SAVE DRAFT</Text>}
             </TouchableOpacity>
             <TouchableOpacity style={[styles.approveBtn,{marginTop:10,opacity:homeDesignSaving?0.6:1}]} onPress={publishHomeDesign} disabled={homeDesignSaving}>
-              <Text style={styles.actionText}>PUBLISH TO BUYER HOME</Text>
+              <Text style={styles.actionText}>PUBLISH TO SELECTED SCREEN</Text>
             </TouchableOpacity>
           </View>
           <View style={styles.card}>
-            <View style={styles.cardTop}><Text style={styles.shopName}>Saved Home Designs</Text><Text style={styles.pending}>{homeDesigns.length} DESIGNS</Text></View>
+            <View style={styles.cardTop}><Text style={styles.shopName}>Saved Screen Designs</Text><Text style={styles.pending}>{homeDesigns.length} DESIGNS</Text></View>
             {homeDesignLoading?<ActivityIndicator style={{margin:18}} color="#087f70"/>:homeDesigns.map(item=>(
               <View key={item.id} style={{paddingVertical:12,borderBottomWidth:1,borderBottomColor:'#edf1f6'}}>
                 <View style={styles.cardTop}>
-                  <Text style={styles.owner}>{item.name} · v{item.version}</Text>
+                  <Text style={styles.owner}>{item.app_target?.toUpperCase()} / {item.screen_key} · {item.name} · v{item.version}</Text>
                   <Text style={[styles.pending,{backgroundColor:item.status==='published'?'#e4f7f2':'#edf1f6',color:item.status==='published'?'#087f70':'#60738b'}]}>{item.status.toUpperCase()}</Text>
                 </View>
                 <Text style={styles.owner}>{(item.config?.sections||[]).length} sections · Updated {dateText(item.updated_at)}</Text>
                 <View style={styles.actions}>
                   <TouchableOpacity style={styles.cancelBtn} onPress={()=>{setHomeDesignId(item.status==='published'?null:item.id);setHomeDesignName(item.name);setHomeDesignConfig(JSON.stringify(item.config||{},null,2));}}><Text style={styles.cancelText}>Edit</Text></TouchableOpacity>
-                  {item.status==='published'?<TouchableOpacity style={styles.outlineBtn} onPress={async()=>{try{const s=await getValidAdminSession(session);await request('/rest/v1/buyer_homepage_designs?id=eq.'+encodeURIComponent(item.id),'PATCH',{status:'draft',updated_by:s.user.id},s.access_token);await loadHomeDesigns(s);}catch(e){Alert.alert('Unpublish nahi hua',e.message);}}}><Text style={styles.outlineText}>Unpublish</Text></TouchableOpacity>:null}
+                  {item.status==='published'?<TouchableOpacity style={styles.outlineBtn} onPress={async()=>{try{const s=await getValidAdminSession(session);await request('/rest/v1/app_ui_designs?id=eq.'+encodeURIComponent(item.id),'PATCH',{status:'draft',updated_by:s.user.id},s.access_token);await loadHomeDesigns(s);}catch(e){Alert.alert('Unpublish nahi hua',e.message);}}}><Text style={styles.outlineText}>Unpublish</Text></TouchableOpacity>:null}
                   <TouchableOpacity style={styles.rejectBtn} onPress={()=>deleteHomeDesign(item)}><Text style={styles.actionText}>Delete</Text></TouchableOpacity>
                 </View>
               </View>
