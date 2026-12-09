@@ -985,10 +985,6 @@ export default function App() {
           <Text style={[styles.tabText, activeTab === 'homecats' && styles.tabTextActive]}>⌂  Home Cats</Text>
           <Text style={[styles.tabHint, activeTab === 'homecats' && styles.tabHintActive]}>Manage</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={() => { setActiveTab('designstudio'); loadHomeDesigns(); }} style={[styles.tabButton, activeTab === 'designstudio' && styles.tabActive]}>
-          <Text style={[styles.tabText, activeTab === 'designstudio' && styles.tabTextActive]}>✦ UI Design</Text>
-          <Text style={[styles.tabHint, activeTab === 'designstudio' && styles.tabHintActive]}>Home Builder</Text>
-        </TouchableOpacity>
         <TouchableOpacity onPress={() => { setActiveTab('variants'); loadCategories(); loadVariantTemplates(); }} style={[styles.tabButton, activeTab === 'variants' && styles.tabActive]}>
           <Text style={[styles.tabText, activeTab === 'variants' && styles.tabTextActive]}>◇ Variants</Text>
           <Text style={[styles.tabHint, activeTab === 'variants' && styles.tabHintActive]}>Options</Text>
