@@ -492,6 +492,12 @@ export default function App() {
       } else {
         await request('/rest/v1/app_ui_designs', 'POST', { ...body, created_by: s.user.id }, s.access_token);
       }
+      const savedRows = await request('/rest/v1/app_ui_designs?select=id,name,config,status,version&app_target=eq.' + encodeURIComponent(uiTarget) + '&screen_key=eq.' + encodeURIComponent(uiScreenKey) + '&name=eq.' + encodeURIComponent(name) + '&status=eq.draft&order=updated_at.desc&limit=1', 'GET', undefined, s.access_token);
+      const saved = Array.isArray(savedRows) ? savedRows[0] : null;
+      if (!saved?.id) throw new Error('Draft save hua, lekin saved design ID load nahi hui. Reload karke check karo.');
+      setHomeDesignId(saved.id);
+      setHomeDesignName(saved.name);
+      setHomeDesignConfig(JSON.stringify(saved.config || config, null, 2));
       await loadHomeDesigns(s);
       Alert.alert('Draft saved', 'Design save ho gaya. App par tab tak live nahi hoga jab tak Publish nahi karoge.');
     } catch (e) { Alert.alert('Design save nahi hua', e.message); }
