@@ -444,6 +444,26 @@ export default function App() {
     } catch (e) { Alert.alert('Photo select nahi hui', e.message || 'Please try again.'); }
   };
 
+  const deleteStoredImage = async (imageUrl, activeSession) => {
+    if (!imageUrl || !activeSession?.access_token) return true;
+    try {
+      const marker = '/storage/v1/object/public/';
+      const at = imageUrl.indexOf(marker);
+      if (at < 0) return false;
+      const tail = imageUrl.slice(at + marker.length);
+      const slash = tail.indexOf('/');
+      if (slash < 1) return false;
+      const bucket = tail.slice(0, slash);
+      const objectPath = decodeURIComponent(tail.slice(slash + 1));
+      const response = await fetch(IMAGE_URL + '/storage/v1/object/' + encodeURIComponent(bucket), {
+        method: 'DELETE',
+        headers: { apikey: IMAGE_KEY, Authorization: 'Bearer ' + activeSession.access_token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prefixes: [objectPath] }),
+      });
+      return response.ok;
+    } catch (e) { return false; }
+  };
+
   const uploadCategoryAsset = async (photo, folder, activeSession) => {
     if (!photo?.dataUri) return photo?.uri || null;
     const uploaded = await fetch(IMAGE_URL + '/functions/v1/upload-nearkart-image', {
@@ -465,13 +485,15 @@ export default function App() {
       const activeSession = await getValidAdminSession(session);
       if (homeCategories.some(x => x.name.trim().toLowerCase() === name.toLowerCase() && x.id !== editingHomeCategoryId)) throw new Error('Ye Home category pehle se maujood hai.');
       const old = homeCategories.find(x => x.id === editingHomeCategoryId);
-      const imageUrl = await uploadCategoryAsset(homeCategoryPhoto, 'home-categories', activeSession) || old?.image_url || null;
+      const imageUrl = homeCategoryPhoto?.remove ? null : (await uploadCategoryAsset(homeCategoryPhoto, 'home-categories', activeSession) || old?.image_url || null);
       const body = { name, icon_name: homeCategoryIcon.trim() || 'storefront-outline', image_url: imageUrl, sort_order: Math.max(0, Number(homeCategoryOrder) || 0), updated_at: new Date().toISOString() };
       if (editingHomeCategoryId) await request('/rest/v1/home_categories?id=eq.' + encodeURIComponent(editingHomeCategoryId), 'PATCH', body, activeSession.access_token);
       else await request('/rest/v1/home_categories', 'POST', { ...body, created_by: activeSession.user.id, is_active: true }, activeSession.access_token);
+      const homeOldReplaced = old?.image_url && old.image_url !== imageUrl;
+      const homeImageCleanupOk = !homeOldReplaced || await deleteStoredImage(old.image_url, activeSession);
       setHomeCategoryName(''); setHomeCategoryIcon('basket-outline'); setHomeCategoryOrder(String((homeCategories.length + 1) * 10)); setHomeCategoryPhoto(null); setEditingHomeCategoryId(null);
       await loadHomeCategories(activeSession);
-      Alert.alert('Saved', 'Home category save ho gayi.');
+      Alert.alert('Saved', homeImageCleanupOk === false ? 'Home category save ho gayi, lekin purani photo Storage se delete nahi hui. Permission check zaroori hai.' : 'Home category save ho gayi; replaced/removed photo cleanup bhi ho gaya.');
     } catch (e) { Alert.alert('Home category save nahi hui', e.message); }
     finally { setHomeCategorySaving(false); }
   };
@@ -532,7 +554,7 @@ export default function App() {
       if (duplicate) throw new Error('Is Shop Category ke andar ye Product Category pehle se maujood hai.');
       const oldCategory = productCategories.find(item => item.id === editingCategoryId);
       const iconName = categoryIconManual ? categoryIcon : categoryIconForName(name);
-      const imageUrl = await uploadCategoryAsset(categoryPhoto, 'product-category-icons', activeSession) || oldCategory?.image_url || null;
+      const imageUrl = categoryPhoto?.remove ? null : (await uploadCategoryAsset(categoryPhoto, 'product-category-icons', activeSession) || oldCategory?.image_url || null);
       const body = { name, shop_category_id: selectedShopCategoryId, icon_name: iconName, image_url: imageUrl, sort_order: Math.max(0, Number(categoryOrder) || 0), updated_at: new Date().toISOString() };
       let categoryId = editingCategoryId;
       if (categoryId) {
@@ -549,6 +571,7 @@ export default function App() {
         categoryId = Array.isArray(createdRows) ? createdRows[0]?.id : null;
       }
       if (!categoryId) throw new Error('Category save ho gayi, lekin uski ID load nahi hui. Dobara edit karke units assign karo.');
+      const categoryImageCleanupOk = !oldCategory?.image_url || oldCategory.image_url === imageUrl || await deleteStoredImage(oldCategory.image_url, activeSession);
       const selected = [...new Set(selectedCategoryUnitIds)];
       const current = categoryUnitMap[categoryId] || [];
       const removeIds = current.filter(id => !selected.includes(id));
@@ -563,7 +586,7 @@ export default function App() {
       setCategoryIcon('apps-outline'); setCategoryIconManual(false); setCategoryPhoto(null);
       setSelectedCategoryUnitIds([]); setEditingCategoryId(null);
       await Promise.all([loadCategories(activeSession), loadCategoryUnits(activeSession)]);
-      Alert.alert('Saved', editingCategoryId ? 'Category, icon aur units update ho gaye.' : 'New category, icon aur units add ho gaye.');
+      Alert.alert('Saved', categoryImageCleanupOk === false ? 'Category save ho gayi, lekin purani photo Storage se delete nahi hui. Permission check zaroori hai.' : (editingCategoryId ? 'Category, icon, photo aur units update ho gaye.' : 'New category, icon, photo aur units add ho gaye.'));
     } catch (e) {
       Alert.alert('Category save nahi hui', e.message);
     } finally {
@@ -640,7 +663,8 @@ export default function App() {
     setMasterSaving(true);
     try {
       const activeSession = await getValidAdminSession(session);
-      let imageUrl = masterProducts.find(p => p.id === editingMasterId)?.image_url || null;
+      const oldMasterPhotoUrl = masterProducts.find(p => p.id === editingMasterId)?.image_url || null;
+      let imageUrl = masterPhoto?.remove ? null : oldMasterPhotoUrl;
       if (masterPhoto?.dataUri) {
         const uploaded = await fetch(IMAGE_URL + '/functions/v1/upload-nearkart-image', {
           method: 'POST',
@@ -663,8 +687,9 @@ export default function App() {
         await request('/rest/v1/master_products', 'POST', { ...productData, created_by: session.user.id }, activeSession.access_token);
       }
       const wasEditing = !!editingMasterId;
+      const productImageCleanupOk = !oldMasterPhotoUrl || oldMasterPhotoUrl === imageUrl || await deleteStoredImage(oldMasterPhotoUrl, activeSession);
       cancelEditMasterProduct();
-      Alert.alert(wasEditing ? 'Updated' : 'Saved', wasEditing ? 'Master product update ho gaya.' : 'Master catalogue mein product add ho gaya.');
+      Alert.alert(wasEditing ? 'Updated' : 'Saved', productImageCleanupOk === false ? 'Product save ho gaya, lekin purani photo Storage se delete nahi hui. Permission check zaroori hai.' : (wasEditing ? 'Master product update ho gaya; purani photo cleanup bhi ho gaya.' : 'Master catalogue mein product add ho gaya.'));
       await loadMasterProducts(activeSession);
     } catch (e) { Alert.alert(editingMasterId ? 'Product update nahi hua' : 'Product save nahi hua', e.message); }
     finally { setMasterSaving(false); }
@@ -885,6 +910,7 @@ export default function App() {
             <TouchableOpacity onPress={() => pickCategoryAsset(setHomeCategoryPhoto, [1, 1])} style={{ minHeight: 105, borderWidth: 1, borderStyle: 'dashed', borderColor: '#9aabbf', borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8fafd', overflow: 'hidden' }}>
               {homeCategoryPhoto?.uri ? <Image source={{ uri: homeCategoryPhoto.uri }} style={{ width: 92, height: 92, borderRadius: 46 }} /> : <Text style={{ color: '#52647c', fontWeight: '800' }}>＋ Select image (or leave blank for outline icon)</Text>}
             </TouchableOpacity>
+            {homeCategoryPhoto?.uri ? <TouchableOpacity onPress={() => setHomeCategoryPhoto({ remove: true, uri: null, dataUri: null })} style={{ alignSelf: 'flex-start', paddingVertical: 8 }}><Text style={{ color: '#b42332', fontWeight: '900', fontSize: 11 }}>✕ Remove current photo</Text></TouchableOpacity> : null}
             <TouchableOpacity style={[styles.primaryBtn, homeCategorySaving && styles.primaryDisabled]} onPress={saveHomeCategory} disabled={homeCategorySaving}>
               {homeCategorySaving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{editingHomeCategoryId ? 'UPDATE HOME CATEGORY' : 'ADD HOME CATEGORY'}</Text>}
             </TouchableOpacity>
@@ -958,6 +984,7 @@ export default function App() {
             <TouchableOpacity onPress={() => pickCategoryAsset(setCategoryPhoto, [1, 1])} style={{ minHeight: 92, borderWidth: 1, borderStyle: 'dashed', borderColor: '#9aabbf', borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8fafd', overflow: 'hidden' }}>
               {categoryPhoto?.uri ? <View style={{ alignItems: 'center' }}><Image source={{ uri: categoryPhoto.uri }} style={{ width: 78, height: 78, borderRadius: 18 }} /><Text style={{ color: '#087f70', fontWeight: '800', fontSize: 10, marginTop: 4 }}>Preview · Tap to replace</Text></View> : <Text style={{ color: '#52647c', fontWeight: '800' }}>＋ Upload custom category icon</Text>}
             </TouchableOpacity>
+            {categoryPhoto?.uri ? <TouchableOpacity onPress={() => setCategoryPhoto({ remove: true, uri: null, dataUri: null })} style={{ alignSelf: 'flex-start', paddingVertical: 8 }}><Text style={{ color: '#b42332', fontWeight: '900', fontSize: 11 }}>✕ Remove current photo</Text></TouchableOpacity> : null}
             <Text style={styles.label}>CATEGORY UNITS (MULTIPLE SELECT)</Text>
             <Text style={styles.owner}>Ek unit ko kai categories mein select kar sakte ho. Nayi unit yahin add karo.</Text>
             {unitsLoading ? <ActivityIndicator color="#087f70" style={{ margin: 10 }} /> : <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
@@ -1039,6 +1066,7 @@ export default function App() {
             <TouchableOpacity onPress={pickMasterPhoto} style={{ borderWidth: 1, borderStyle: 'dashed', borderColor: '#9aabbf', borderRadius: 14, minHeight: 145, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8fafd', overflow: 'hidden' }}>
               {masterPhoto?.uri ? <Image source={{ uri: masterPhoto.uri }} style={{ width: 132, height: 132, borderRadius: 12 }} resizeMode="cover" /> : <Text style={{ color: '#52647c', fontWeight: '800' }}>＋  Select product photo</Text>}
             </TouchableOpacity>
+            {masterPhoto?.uri ? <TouchableOpacity onPress={() => setMasterPhoto({ remove: true, uri: null, dataUri: null })} style={{ alignSelf: 'flex-start', paddingVertical: 8 }}><Text style={{ color: '#b42332', fontWeight: '900', fontSize: 11 }}>✕ Remove current product photo</Text></TouchableOpacity> : null}
             <TouchableOpacity style={[styles.primaryBtn, masterSaving && styles.primaryDisabled]} onPress={saveMasterProduct} disabled={masterSaving}>
               {masterSaving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{editingMasterId ? 'UPDATE MASTER PRODUCT' : 'SAVE MASTER PRODUCT'}</Text>}
             </TouchableOpacity>
