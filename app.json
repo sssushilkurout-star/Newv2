@@ -4,20 +4,20 @@
     "slug": "nearkart-admin",
     "version": "1.0.1",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "icon": "./nearkart-icon.png",
     "splash": {
       "image": "./nearkart-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0645C0"
+      "backgroundColor": "#07172f"
     },
     "android": {
       "package": "com.nearkart.admin",
       "versionCode": 2,
       "adaptiveIcon": {
         "foregroundImage": "./nearkart-icon.png",
-        "backgroundColor": "#FFFFFF"
+        "backgroundColor": "#07172f"
       }
     },
     "plugins": [
