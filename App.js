@@ -214,7 +214,7 @@ export default function App() {
   const [homeDesigns, setHomeDesigns] = useState([]);
   const [homeDesignId, setHomeDesignId] = useState(null);
   const [homeDesignName, setHomeDesignName] = useState('Buyer Home Design');
-  const [homeDesignConfig, setHomeDesignConfig] = useState(JSON.stringify({ schema_version: 1, sections: [
+  const [homeDesignConfig, setHomeDesignConfig] = useState(JSON.stringify({ schema_version: 1, page: {}, sections: [
     { id: 'hero-banner', type: 'banner', title: 'Shop local, shop smart', subtitle: 'Discover great products near you', image_url: '', background: '#123b70', enabled: true },
     { id: 'welcome-copy', type: 'text', title: 'Explore NearKart', subtitle: 'Your neighbourhood marketplace', enabled: true },
     { id: 'home-categories', type: 'categories', title: 'Shop by category', enabled: true },
@@ -466,7 +466,13 @@ export default function App() {
   const startNewHomeDesign = () => {
     setHomeDesignId(null);
     setHomeDesignName((uiTarget === 'buyer' ? 'Buyer ' : 'Seller ') + uiScreenKey.replace(/-/g, ' ').replace(/\\b\\w/g, (x) => x.toUpperCase()) + ' Design');
-    setHomeDesignConfig(JSON.stringify({ schema_version: 1, page: { background: '#07172f', surface_color: '#122b4d', primary_color: '#1457c5', accent_color: '#20c5df', text_color: '#f3f7ff', muted_text_color: '#a9bdd8', border_radius: 16, content_spacing: 14 }, sections: [] }, null, 2));
+    const starterSections = uiTarget === 'buyer' && uiScreenKey === 'home' ? [
+      { id: 'hero-banner', type: 'banner', title: 'Shop local, shop smart', subtitle: 'Discover great products near you', background: '#123b70', enabled: true },
+      { id: 'home-categories', type: 'categories', title: 'Shop by category', enabled: true },
+      { id: 'featured-products', type: 'products', title: 'Popular products', limit: 8, enabled: true },
+      { id: 'nearby-shops', type: 'shops', title: 'Shops near you', limit: 6, enabled: true }
+    ] : [];
+    setHomeDesignConfig(JSON.stringify({ schema_version: 1, page: { background: '#07172f', surface_color: '#122b4d', primary_color: '#1457c5', accent_color: '#20c5df', text_color: '#f3f7ff', muted_text_color: '#a9bdd8', border_radius: 16, content_spacing: 14 }, sections: starterSections }, null, 2));
   };
 
   const saveHomeDesign = async () => {
@@ -477,6 +483,7 @@ export default function App() {
       config = JSON.parse(homeDesignConfig);
       if (!config || Number(config.schema_version) !== 1 || typeof config.page !== 'object' || Array.isArray(config.page) || !Array.isArray(config.sections)) throw new Error('schema_version 1, page object aur sections array required hai.');
       if (config.sections.length > 30) throw new Error('Ek screen mein maximum 30 sections allowed hain.');
+      if (uiTarget === 'buyer' && uiScreenKey === 'home' && config.sections.length === 0) throw new Error('Buyer Home ke liye kam se kam ek supported section add karo.');
       config.sections.forEach((section, index) => {
         if (!section || typeof section !== 'object') throw new Error('Section ' + (index + 1) + ' invalid hai.');
         section.id = String(section.id || ('section-' + (index + 1))).slice(0, 60);
@@ -991,7 +998,7 @@ export default function App() {
         <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={homeDesignLoading} onRefresh={() => loadHomeDesigns()} />}>
           <View style={styles.card}>
             <Text style={styles.shopName}>NearKart App UI Studio</Text>
-            <Text style={styles.owner}>Buyer aur Seller ke registered screens ka design config yahan manage hoga. Sirf listed controls/components app code se connected honge. Draft save karke preview/check ke baad publish karo.</Text>
+            <Text style={styles.owner}>Pehle connected screens: Buyer Home aur Seller Dashboard. Baaki screens ko unke actual renderer controls wire hone ke baad hi yahan enable kiya jayega—koi fake setting nahi.</Text>
             <Text style={styles.label}>APP</Text>
             <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
               {['buyer','seller'].map((target) => <TouchableOpacity key={target} onPress={() => { setUiTarget(target); setHomeDesignId(null); setHomeDesigns([]); }} style={{ flex: 1, padding: 11, borderRadius: 10, backgroundColor: uiTarget === target ? '#087f70' : '#edf2f7' }}><Text style={{ textAlign: 'center', fontWeight: '900', color: uiTarget === target ? '#fff' : '#52647c' }}>{target.toUpperCase()}</Text></TouchableOpacity>)}
@@ -999,9 +1006,9 @@ export default function App() {
             <Text style={styles.label}>SCREEN</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 12 }}>
               {(uiTarget === 'buyer' ? [
-                ['home','Home'],['categories','Categories'],['search','Search'],['product-details','Product Details'],['shop-details','Shop Details'],['cart','Cart'],['checkout','Checkout'],['orders','Orders'],['wishlist','Wishlist'],['notifications','Notifications'],['profile','Profile'],['addresses','Addresses'],['bottom-navigation','Bottom Navigation']
+                ['home','Home']
               ] : [
-                ['dashboard','Dashboard'],['products','Products'],['add-product','Add Product'],['bulk-products','Bulk Add'],['inventory','Inventory'],['orders','Orders'],['order-details','Order Details'],['shop-profile','Shop Profile'],['delivery','Delivery'],['deals','Offers'],['earnings','Earnings'],['analytics','Analytics'],['notifications','Notifications'],['settings','Settings'],['profile','Profile']
+                ['dashboard','Dashboard']
               ]).map(([key,label]) => <TouchableOpacity key={key} onPress={() => { setUiScreenKey(key); setHomeDesignId(null); setHomeDesigns([]); }} style={{ paddingHorizontal: 10, paddingVertical: 8, borderRadius: 18, backgroundColor: uiScreenKey === key ? '#087f70' : '#edf2f7' }}><Text style={{ fontSize: 10, fontWeight: '800', color: uiScreenKey === key ? '#fff' : '#52647c' }}>{label}</Text></TouchableOpacity>)}
             </View>
             <TouchableOpacity onPress={startNewHomeDesign} style={[styles.outlineBtn,{alignSelf:'flex-start'}]}><Text style={styles.outlineText}>＋ New design</Text></TouchableOpacity>
