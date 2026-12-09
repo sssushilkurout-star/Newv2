@@ -506,6 +506,10 @@ export default function App() {
     setHomeDesignSaving(true);
     try {
       const s = await getValidAdminSession(session);
+      // Publishing from UI Design Studio explicitly opts the Buyer app into this custom layout.
+      const publishedConfig = JSON.parse(homeDesignConfig);
+      publishedConfig.page = { ...(publishedConfig.page || {}), layout_mode: 'custom' };
+      setHomeDesignConfig(JSON.stringify(publishedConfig, null, 2));
       const rows = await request('/rest/v1/buyer_homepage_designs?select=id,status', 'GET', undefined, s.access_token);
       for (const row of (Array.isArray(rows) ? rows : [])) {
         if (row.status === 'published' && row.id !== homeDesignId) {
@@ -513,7 +517,7 @@ export default function App() {
         }
       }
       await request('/rest/v1/buyer_homepage_designs?id=eq.' + encodeURIComponent(homeDesignId), 'PATCH',
-        { status: 'published', published_at: new Date().toISOString(), updated_by: s.user.id }, s.access_token);
+        { config: publishedConfig, status: 'published', published_at: new Date().toISOString(), updated_by: s.user.id }, s.access_token);
       await loadHomeDesigns(s);
       Alert.alert('Published', 'Buyer Home Screen par naya design publish ho gaya. Buyer app next refresh par design load karegi.');
     } catch (e) { Alert.alert('Publish nahi hua', e.message); }
