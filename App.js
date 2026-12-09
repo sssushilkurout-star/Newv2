@@ -1010,7 +1010,7 @@ export default function App() {
                 </View>
                 <Text style={styles.owner}>{(item.config?.sections||[]).length} sections · Updated {dateText(item.updated_at)}</Text>
                 <View style={styles.actions}>
-                  <TouchableOpacity style={styles.cancelBtn} onPress={()=>{setHomeDesignId(item.id);setHomeDesignName(item.name);setHomeDesignConfig(JSON.stringify(item.config||{},null,2));}}><Text style={styles.cancelText}>Edit</Text></TouchableOpacity>
+                  <TouchableOpacity style={styles.cancelBtn} onPress={()=>{setHomeDesignId(item.status==='published'?null:item.id);setHomeDesignName(item.name);setHomeDesignConfig(JSON.stringify(item.config||{},null,2));}}><Text style={styles.cancelText}>Edit</Text></TouchableOpacity>
                   {item.status==='published'?<TouchableOpacity style={styles.outlineBtn} onPress={async()=>{try{const s=await getValidAdminSession(session);await request('/rest/v1/buyer_homepage_designs?id=eq.'+encodeURIComponent(item.id),'PATCH',{status:'draft',updated_by:s.user.id},s.access_token);await loadHomeDesigns(s);}catch(e){Alert.alert('Unpublish nahi hua',e.message);}}}><Text style={styles.outlineText}>Unpublish</Text></TouchableOpacity>:null}
                   <TouchableOpacity style={styles.rejectBtn} onPress={()=>deleteHomeDesign(item)}><Text style={styles.actionText}>Delete</Text></TouchableOpacity>
                 </View>
