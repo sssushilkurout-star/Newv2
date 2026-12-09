@@ -188,6 +188,8 @@ export default function App() {
   const [categoryUnitMap, setCategoryUnitMap] = useState({});
   const [selectedCategoryUnitIds, setSelectedCategoryUnitIds] = useState([]);
   const [newUnitName, setNewUnitName] = useState('');
+  const [editingProductUnitId, setEditingProductUnitId] = useState(null);
+  const [unitSortOrder, setUnitSortOrder] = useState('10');
   const [unitSaving, setUnitSaving] = useState(false);
   const [unitsLoading, setUnitsLoading] = useState(false);
   const [categorySaving, setCategorySaving] = useState(false);
@@ -314,25 +316,54 @@ export default function App() {
   const addProductUnit = async () => {
     const name = newUnitName.trim().replace(/\s+/g, ' ');
     if (!name) { Alert.alert('Unit required', 'Unit ka naam enter karo.'); return; }
-    if (productUnits.some(x => x.name.trim().toLowerCase() === name.toLowerCase())) {
-      const existing = productUnits.find(x => x.name.trim().toLowerCase() === name.toLowerCase());
-      if (existing && !selectedCategoryUnitIds.includes(existing.id)) setSelectedCategoryUnitIds(prev => [...prev, existing.id]);
-      setNewUnitName('');
-      return;
-    }
+    const duplicate = productUnits.find(x => x.name.trim().toLowerCase() === name.toLowerCase() && x.id !== editingProductUnitId);
+    if (duplicate) { Alert.alert('Duplicate unit', 'Ye unit pehle se maujood hai. Existing unit ko select ya restore karo.'); return; }
     setUnitSaving(true);
     try {
       const activeSession = await getValidAdminSession(session);
-      await request('/rest/v1/product_units', 'POST', { name, sort_order: (productUnits.length + 1) * 10, created_by: activeSession.user.id }, activeSession.access_token);
-      const rows = await request('/rest/v1/product_units?select=id,name,is_active,sort_order&order=sort_order.asc,name.asc', 'GET', undefined, activeSession.access_token);
-      const fresh = Array.isArray(rows) ? rows : [];
-      const created = fresh.find(x => x.name.trim().toLowerCase() === name.toLowerCase());
-      setProductUnits(fresh);
-      if (created) setSelectedCategoryUnitIds(prev => [...new Set([...prev, created.id])]);
-      setNewUnitName('');
-      Alert.alert('Unit added', 'Nayi unit list mein add ho gayi. Is category ke liye select bhi kar di hai.');
-    } catch (e) { Alert.alert('Unit add nahi hui', e.message); }
+      const body = { name, sort_order: Math.max(0, Number(unitSortOrder) || 0), updated_at: new Date().toISOString() };
+      if (editingProductUnitId) {
+        await request('/rest/v1/product_units?id=eq.' + encodeURIComponent(editingProductUnitId), 'PATCH', body, activeSession.access_token);
+      } else {
+        const existing = productUnits.find(x => x.name.trim().toLowerCase() === name.toLowerCase());
+        if (existing) {
+          if (!existing.is_active) await request('/rest/v1/product_units?id=eq.' + encodeURIComponent(existing.id), 'PATCH', { is_active: true, updated_at: new Date().toISOString() }, activeSession.access_token);
+          if (!selectedCategoryUnitIds.includes(existing.id)) setSelectedCategoryUnitIds(prev => [...prev, existing.id]);
+        } else {
+          await request('/rest/v1/product_units', 'POST', { ...body, created_by: activeSession.user.id, is_active: true }, activeSession.access_token);
+          const rows = await request('/rest/v1/product_units?select=id,name,is_active,sort_order&order=sort_order.asc,name.asc', 'GET', undefined, activeSession.access_token);
+          const created = (Array.isArray(rows) ? rows : []).find(x => x.name.trim().toLowerCase() === name.toLowerCase());
+          if (created) setSelectedCategoryUnitIds(prev => [...new Set([...prev, created.id])]);
+        }
+      }
+      const wasEditing = !!editingProductUnitId;
+      setEditingProductUnitId(null); setNewUnitName(''); setUnitSortOrder(String((productUnits.length + 1) * 10));
+      await loadCategoryUnits(activeSession);
+      Alert.alert('Saved', wasEditing ? 'Unit ka naam aur order update ho gaya. Existing products ki saved units change nahi hui.' : 'Unit add/restore ho gayi. Is category ke liye select bhi kar di hai.');
+    } catch (e) { Alert.alert('Unit save nahi hui', e.message); }
     finally { setUnitSaving(false); }
+  };
+
+  const toggleProductUnitActive = (item) => {
+    const nextActive = !item.is_active;
+    Alert.alert(nextActive ? 'Restore unit?' : 'Deactivate unit?', nextActive ? 'Unit dobara Seller product forms mein available hogi.' : 'Unit naye product selection se hide hogi. Existing product records ki saved unit value change nahi hogi.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: nextActive ? 'Restore' : 'Deactivate', style: nextActive ? 'default' : 'destructive', onPress: async () => {
+        setUnitSaving(true);
+        try {
+          const activeSession = await getValidAdminSession(session);
+          await request('/rest/v1/product_units?id=eq.' + encodeURIComponent(item.id), 'PATCH', { is_active: nextActive, updated_at: new Date().toISOString() }, activeSession.access_token);
+          await loadCategoryUnits(activeSession);
+        } catch (e) { Alert.alert('Unit update nahi hui', e.message); }
+        finally { setUnitSaving(false); }
+      }},
+    ]);
+  };
+
+  const startEditProductUnit = (item) => {
+    setEditingProductUnitId(item.id);
+    setNewUnitName(item.name || '');
+    setUnitSortOrder(String(item.sort_order ?? 0));
   };
 
   const loadHomeCategories = useCallback(async (activeSession) => {
@@ -848,7 +879,7 @@ export default function App() {
             <Text style={styles.label}>CUSTOM CATEGORY ICON IMAGE (OPTIONAL)</Text>
             <Text style={styles.owner}>Gallery se apna icon/photo upload karo. Upload hone par Buyer aur Seller category icon mein ye image use hogi.</Text>
             <TouchableOpacity onPress={() => pickCategoryAsset(setCategoryPhoto, [1, 1])} style={{ minHeight: 92, borderWidth: 1, borderStyle: 'dashed', borderColor: '#9aabbf', borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8fafd', overflow: 'hidden' }}>
-              {categoryPhoto?.uri ? <Image source={{ uri: categoryPhoto.uri }} style={{ width: 78, height: 78, borderRadius: 18 }} /> : <Text style={{ color: '#52647c', fontWeight: '800' }}>＋ Upload custom category icon</Text>}
+              {categoryPhoto?.uri ? <View style={{ alignItems: 'center' }}><Image source={{ uri: categoryPhoto.uri }} style={{ width: 78, height: 78, borderRadius: 18 }} /><Text style={{ color: '#087f70', fontWeight: '800', fontSize: 10, marginTop: 4 }}>Preview · Tap to replace</Text></View> : <Text style={{ color: '#52647c', fontWeight: '800' }}>＋ Upload custom category icon</Text>}
             </TouchableOpacity>
             <Text style={styles.label}>CATEGORY UNITS (MULTIPLE SELECT)</Text>
             <Text style={styles.owner}>Ek unit ko kai categories mein select kar sakte ho. Nayi unit yahin add karo.</Text>
@@ -862,9 +893,24 @@ export default function App() {
             </View>}
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 9 }}>
               <TextInput style={[styles.input, { flex: 1, marginBottom: 0 }]} value={newUnitName} onChangeText={setNewUnitName} placeholder="e.g. quintal, bottle, strip" placeholderTextColor="#94a3b8" maxLength={30} />
+              <TextInput style={[styles.input, { width: 64, marginBottom: 0, textAlign: 'center' }]} value={unitSortOrder} onChangeText={setUnitSortOrder} keyboardType="number-pad" placeholder="Order" placeholderTextColor="#94a3b8" />
               <TouchableOpacity onPress={addProductUnit} disabled={unitSaving} style={{ backgroundColor: '#e7f8f3', borderRadius: 11, paddingHorizontal: 13, justifyContent: 'center', borderWidth: 1, borderColor: '#bfe8dc' }}>
-                {unitSaving ? <ActivityIndicator color="#087f70" /> : <Text style={{ color: '#087f70', fontWeight: '900' }}>＋ Add unit</Text>}
+                {unitSaving ? <ActivityIndicator color="#087f70" /> : <Text style={{ color: '#087f70', fontWeight: '900' }}>{editingProductUnitId ? 'Update' : '＋ Add'}</Text>}
               </TouchableOpacity>
+            </View>
+            {editingProductUnitId ? <TouchableOpacity onPress={() => { setEditingProductUnitId(null); setNewUnitName(''); setUnitSortOrder(String((productUnits.length + 1) * 10)); }} style={{ alignSelf: 'flex-start', paddingVertical: 8 }}><Text style={{ color: '#64748b', fontWeight: '800', fontSize: 11 }}>Cancel unit edit</Text></TouchableOpacity> : null}
+            <View style={{ marginTop: 16, borderTopWidth: 1, borderTopColor: '#edf1f6', paddingTop: 12 }}>
+              <View style={styles.cardTop}><Text style={styles.owner}>UNIT MANAGEMENT</Text><Text style={styles.pending}>{productUnits.filter(x => x.is_active).length} ACTIVE</Text></View>
+              {productUnits.map(unit => (
+                <View key={'unit-' + unit.id} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: '#edf1f6', gap: 7 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: unit.is_active ? '#172b4d' : '#9aa6b5', fontSize: 12, fontWeight: '900' }}>{unit.name}</Text>
+                    <Text style={{ color: '#8291a5', fontSize: 10, marginTop: 2 }}>Order {unit.sort_order} · {unit.is_active ? 'ACTIVE' : 'INACTIVE'}</Text>
+                  </View>
+                  <TouchableOpacity onPress={() => startEditProductUnit(unit)} style={{ backgroundColor: '#e7f8f3', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 }}><Text style={{ color: '#087f70', fontWeight: '900', fontSize: 10 }}>Edit</Text></TouchableOpacity>
+                  <TouchableOpacity onPress={() => toggleProductUnitActive(unit)} disabled={unitSaving} style={{ backgroundColor: unit.is_active ? '#fff0f0' : '#edf5ff', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 }}><Text style={{ color: unit.is_active ? '#b42332' : '#2563a6', fontWeight: '900', fontSize: 10 }}>{unit.is_active ? 'Deactivate' : 'Restore'}</Text></TouchableOpacity>
+                </View>
+              ))}
             </View>
             <TouchableOpacity style={[styles.primaryBtn, categorySaving && styles.primaryDisabled]} onPress={saveCategory} disabled={categorySaving}>
               {categorySaving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{editingCategoryId ? 'UPDATE CATEGORY' : 'ADD CATEGORY'}</Text>}
