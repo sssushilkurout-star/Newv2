@@ -866,7 +866,7 @@ export default function App() {
                 {unitSaving ? <ActivityIndicator color="#087f70" /> : <Text style={{ color: '#087f70', fontWeight: '900' }}>＋ Add unit</Text>}
               </TouchableOpacity>
             </View>
-            <TouchableOpacity style={[styles.primaryBtn, categorySaving && styles.primaryDisabled] onPress={saveCategory} disabled={categorySaving}>
+            <TouchableOpacity style={[styles.primaryBtn, categorySaving && styles.primaryDisabled]} onPress={saveCategory} disabled={categorySaving}>
               {categorySaving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{editingCategoryId ? 'UPDATE CATEGORY' : 'ADD CATEGORY'}</Text>}
             </TouchableOpacity>
             {editingCategoryId ? <TouchableOpacity style={[styles.cancelBtn, { marginTop: 10 }]} onPress={() => { setEditingCategoryId(null); setCategoryName(''); setCategoryOrder(String((productCategories.length + 1) * 10)); setCategoryIcon('apps-outline'); setCategoryIconManual(false); setCategoryPhoto(null); setSelectedCategoryUnitIds([]); }} disabled={categorySaving}><Text style={styles.cancelText}>Cancel edit</Text></TouchableOpacity> : null}
@@ -878,7 +878,7 @@ export default function App() {
             </View>
             {categoriesLoading ? <ActivityIndicator style={{ margin: 20 }} color="#087f70" /> : productCategories.map((item) => (
               <View key={item.id} style={{ paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#edf1f6', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View style={{ width: 42, height: 42, borderRadius: 10, backgroundColor: '#173b65', alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 21 }}>{categoryIconEmoji(item.icon_name || categoryIconForName(item.name))}</Text></View>
+                {item.image_url ? <Image source={{ uri: item.image_url }} style={{ width: 42, height: 42, borderRadius: 10, backgroundColor: '#173b65' }} /> : <View style={{ width: 42, height: 42, borderRadius: 10, backgroundColor: '#173b65', alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 21 }}>{categoryIconEmoji(item.icon_name || categoryIconForName(item.name))}</Text></View>}
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 13, fontWeight: '900', color: item.is_active ? '#172b4d' : '#9aa6b5' }}>{item.name}</Text>
                   <Text style={{ fontSize: 10, color: item.is_active ? '#087f70' : '#9aa6b5', marginTop: 3 }}>{item.icon_name || categoryIconForName(item.name)} · {(categoryUnitMap[item.id] || []).length} UNITS · {item.is_active ? 'ACTIVE' : 'REMOVED'}</Text>
