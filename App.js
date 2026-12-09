@@ -537,6 +537,12 @@ export default function App() {
       let categoryId = editingCategoryId;
       if (categoryId) {
         await request('/rest/v1/product_categories?id=eq.' + encodeURIComponent(categoryId), 'PATCH', body, activeSession.access_token);
+        // Master catalogue stores the Product Category label as text; keep every
+        // Admin master product and category-wise variant template in sync on rename.
+        if (oldCategory && oldCategory.name !== name) {
+          await request('/rest/v1/master_products?category=eq.' + encodeURIComponent(oldCategory.name), 'PATCH', { category: name, updated_at: new Date().toISOString() }, activeSession.access_token);
+          await request('/rest/v1/product_variant_templates?category_name=eq.' + encodeURIComponent(oldCategory.name), 'PATCH', { category_name: name, updated_at: new Date().toISOString() }, activeSession.access_token);
+        }
       } else {
         await request('/rest/v1/product_categories', 'POST', { ...body, created_by: activeSession.user.id, is_active: true }, activeSession.access_token);
         const createdRows = await request('/rest/v1/product_categories?select=id&name=eq.' + encodeURIComponent(name) + '&shop_category_id=eq.' + encodeURIComponent(selectedShopCategoryId), 'GET', undefined, activeSession.access_token);
