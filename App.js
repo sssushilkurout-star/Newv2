@@ -503,15 +503,8 @@ export default function App() {
     setHomeDesignSaving(true);
     try {
       const s = await getValidAdminSession(session);
-      // Publishing from UI Design Studio explicitly opts the Buyer app into this custom layout.
-      const publishedConfig = JSON.parse(homeDesignConfig);
-      publishedConfig.page = { ...(publishedConfig.page || {}), layout_mode: 'custom' };
-      setHomeDesignConfig(JSON.  const publishHomeDesign = async () => {
-    if (!homeDesignId) { Alert.alert('Save first', 'Pehle design ko Save Draft karo.'); return; }
-    setHomeDesignSaving(true);
-    try {
-      const s = await getValidAdminSession(session);
       const config = JSON.parse(homeDesignConfig);
+      if (uiTarget === 'buyer' && uiScreenKey === 'home') config.page = { ...(config.page || {}), layout_mode: 'custom' };
       const currentRows = await request('/rest/v1/app_ui_designs?id=eq.' + encodeURIComponent(homeDesignId) + '&select=id,app_target,screen_key,name,config,status,version', 'GET', undefined, s.access_token);
       const current = Array.isArray(currentRows) ? currentRows[0] : null;
       if (!current) throw new Error('Design record nahi mila. Reload karke try karo.');
@@ -521,7 +514,7 @@ export default function App() {
       await request('/rest/v1/app_ui_designs?id=eq.' + encodeURIComponent(homeDesignId), 'PATCH',
         { app_target: uiTarget, screen_key: uiScreenKey, name: homeDesignName, config, status: 'published', version: nextVersion, published_at: new Date().toISOString(), updated_by: s.user.id }, s.access_token);
       await loadHomeDesigns(s);
-      Alert.alert('Published', uiTarget.toUpperCase() + ' · ' + uiScreenKey + ' design publish ho gaya. App next config refresh par ise load kar sakti hai.');
+      Alert.alert('Published', uiTarget.toUpperCase() + ' · ' + uiScreenKey + ' design publish ho gaya. Sirf connected renderer controls apply honge.');
     } catch (e) { Alert.alert('Publish nahi hua', e.message); }
     finally { setHomeDesignSaving(false); }
   };
