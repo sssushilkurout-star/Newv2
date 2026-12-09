@@ -539,7 +539,7 @@ export default function App() {
         setHomeDesignSaving(true);
         try {
           const s = await getValidAdminSession(session);
-          await request('/rest/v1/buyer_homepage_designs?id=eq.' + encodeURIComponent(item.id) + '&status=neq.published', 'DELETE', undefined, s.access_token);
+          await request('/rest/v1/app_ui_designs?id=eq.' + encodeURIComponent(item.id) + '&status=neq.published', 'DELETE', undefined, s.access_token);
           if (homeDesignId === item.id) startNewHomeDesign();
           await loadHomeDesigns(s);
         } catch (e) { Alert.alert('Delete nahi hua', e.message); }
