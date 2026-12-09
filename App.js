@@ -140,7 +140,10 @@ const dateText = (value) => {
   return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString('en-IN');
 };
 
-export default function App() {\n  const { width: windowWidth } = useWindowDimensions();\n  const compactLayout = windowWidth < 380;\n  const cardResponsiveStyle = { padding: compactLayout ? 13 : windowWidth >= 600 ? 22 : 17 };
+export default function App() {
+  const { width: windowWidth } = useWindowDimensions();
+  const compactLayout = windowWidth < 380;
+  const cardResponsiveStyle = { padding: compactLayout ? 13 : windowWidth >= 600 ? 22 : 17 };
   // Create the Android notification channel that uses NearKart's bundled alert sound.
   useEffect(() => {
     if (Platform.OS === 'android') {
