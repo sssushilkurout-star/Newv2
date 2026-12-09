@@ -312,7 +312,7 @@ export default function App() {
   }, [session]);
 
   const addProductUnit = async () => {
-    const name = newUnitName.trim().replace(/\\s+/g, ' ');
+    const name = newUnitName.trim().replace(/\s+/g, ' ');
     if (!name) { Alert.alert('Unit required', 'Unit ka naam enter karo.'); return; }
     if (productUnits.some(x => x.name.trim().toLowerCase() === name.toLowerCase())) {
       const existing = productUnits.find(x => x.name.trim().toLowerCase() === name.toLowerCase());
@@ -444,7 +444,7 @@ export default function App() {
   };
 
   const saveCategory = async () => {
-    const name = categoryName.trim().replace(/\\s+/g, ' ');
+    const name = categoryName.trim().replace(/\s+/g, ' ');
     if (!name) { Alert.alert('Name required', 'Category ka naam enter karo.'); return; }
     if (!session?.access_token) return;
     setCategorySaving(true);
