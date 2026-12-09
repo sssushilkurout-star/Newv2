@@ -473,7 +473,7 @@ export default function App() {
     let config;
     try {
       config = JSON.parse(homeDesignConfig);
-      if (!config || config.schema_version !== 1 || !Array.isArray(config.sections)) throw new Error('schema_version: 1 aur sections array required hai.');
+      if (!config || ![1, 2].includes(Number(config.schema_version)) || !Array.isArray(config.sections)) throw new Error('schema_version: 1 ya 2 aur sections array required hai.');
       if (config.sections.length > 20) throw new Error('Ek design mein maximum 20 sections allowed hain.');
       const allowed = new Set(['banner','text','categories','products','shops']);
       config.sections.forEach((section, index) => {
