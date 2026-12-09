@@ -211,6 +211,17 @@ export default function App() {
   const [editingHomeCategoryId, setEditingHomeCategoryId] = useState(null);
   const [homeCategorySaving, setHomeCategorySaving] = useState(false);
   const [homeCategoriesLoading, setHomeCategoriesLoading] = useState(false);
+  const [homeDesigns, setHomeDesigns] = useState([]);
+  const [homeDesignId, setHomeDesignId] = useState(null);
+  const [homeDesignName, setHomeDesignName] = useState('Buyer Home Design');
+  const [homeDesignConfig, setHomeDesignConfig] = useState(JSON.stringify({ schema_version: 1, sections: [
+    { id: 'hero-banner', type: 'banner', title: 'Shop local, shop smart', subtitle: 'Discover great products near you', image_url: '', background: '#123b70', enabled: true },
+    { id: 'welcome-copy', type: 'text', title: 'Explore NearKart', subtitle: 'Your neighbourhood marketplace', enabled: true },
+    { id: 'home-categories', type: 'categories', title: 'Shop by category', enabled: true },
+    { id: 'featured-products', type: 'products', title: 'Popular products', limit: 8, enabled: true }
+  ] }, null, 2));
+  const [homeDesignSaving, setHomeDesignSaving] = useState(false);
+  const [homeDesignLoading, setHomeDesignLoading] = useState(false);
   const [variantTemplates, setVariantTemplates] = useState([]);
   const [variantCategory, setVariantCategory] = useState('');
   const [variantProductType, setVariantProductType] = useState('General');
@@ -427,6 +438,103 @@ export default function App() {
       else Alert.alert('Home categories load nahi hui', e.message);
     } finally { setHomeCategoriesLoading(false); }
   }, [session]);
+
+
+  const loadHomeDesigns = useCallback(async (activeSession) => {
+    const s = activeSession || session;
+    if (!s?.access_token) return;
+    setHomeDesignLoading(true);
+    try {
+      const rows = await request('/rest/v1/buyer_homepage_designs?select=id,name,status,config,version,updated_at,published_at&order=updated_at.desc', 'GET', undefined, s.access_token);
+      const list = Array.isArray(rows) ? rows : [];
+      setHomeDesigns(list);
+      if (homeDesignId) {
+        const current = list.find((x) => x.id === homeDesignId);
+        if (current) { setHomeDesignName(current.name); setHomeDesignConfig(JSON.stringify(current.config || { schema_version: 1, sections: [] }, null, 2)); }
+      }
+    } catch (e) {
+      Alert.alert('UI Design Studio load nahi hua', e.message);
+    } finally { setHomeDesignLoading(false); }
+  }, [session, homeDesignId]);
+
+  const startNewHomeDesign = () => {
+    setHomeDesignId(null);
+    setHomeDesignName('Buyer Home Design');
+    setHomeDesignConfig(JSON.stringify({ schema_version: 1, sections: [
+      { id: 'hero-banner', type: 'banner', title: 'Shop local, shop smart', subtitle: 'Discover great products near you', image_url: '', background: '#123b70', enabled: true },
+      { id: 'home-categories', type: 'categories', title: 'Shop by category', enabled: true },
+      { id: 'featured-products', type: 'products', title: 'Popular products', limit: 8, enabled: true }
+    ] }, null, 2));
+  };
+
+  const saveHomeDesign = async () => {
+    const name = homeDesignName.trim();
+    if (!name) { Alert.alert('Name required', 'Design ka naam enter karo.'); return; }
+    let config;
+    try {
+      config = JSON.parse(homeDesignConfig);
+      if (!config || config.schema_version !== 1 || !Array.isArray(config.sections)) throw new Error('schema_version: 1 aur sections array required hai.');
+      if (config.sections.length > 20) throw new Error('Ek design mein maximum 20 sections allowed hain.');
+      const allowed = new Set(['banner','text','categories','products','shops']);
+      config.sections.forEach((section, index) => {
+        if (!section || !allowed.has(section.type)) throw new Error('Section ' + (index + 1) + ': unsupported type.');
+        section.id = String(section.id || ('section-' + (index + 1))).slice(0, 60);
+        section.enabled = section.enabled !== false;
+      });
+    } catch (e) { Alert.alert('Design JSON check karo', e.message); return; }
+    setHomeDesignSaving(true);
+    try {
+      const s = await getValidAdminSession(session);
+      const body = { name, config, status: 'draft', updated_by: s.user.id, updated_at: new Date().toISOString() };
+      if (homeDesignId) {
+        await request('/rest/v1/buyer_homepage_designs?id=eq.' + encodeURIComponent(homeDesignId), 'PATCH', body, s.access_token);
+      } else {
+        await request('/rest/v1/buyer_homepage_designs', 'POST', { ...body, created_by: s.user.id }, s.access_token);
+      }
+      const rows = await request('/rest/v1/buyer_homepage_designs?select=id,name,status,config,version,updated_at,published_at&order=updated_at.desc', 'GET', undefined, s.access_token);
+      const list = Array.isArray(rows) ? rows : [];
+      setHomeDesigns(list);
+      const saved = homeDesignId ? list.find((x) => x.id === homeDesignId) : list.find((x) => x.name === name && x.status === 'draft');
+      if (saved) { setHomeDesignId(saved.id); setHomeDesignName(saved.name); setHomeDesignConfig(JSON.stringify(saved.config, null, 2)); }
+      Alert.alert('Draft saved', 'Design save ho gaya. Buyer app par tab tak live nahi hoga jab tak Publish nahi karoge.');
+    } catch (e) { Alert.alert('Design save nahi hua', e.message); }
+    finally { setHomeDesignSaving(false); }
+  };
+
+  const publishHomeDesign = async () => {
+    if (!homeDesignId) { Alert.alert('Save first', 'Pehle design ko Save Draft karo.'); return; }
+    setHomeDesignSaving(true);
+    try {
+      const s = await getValidAdminSession(session);
+      const rows = await request('/rest/v1/buyer_homepage_designs?select=id,status', 'GET', undefined, s.access_token);
+      for (const row of (Array.isArray(rows) ? rows : [])) {
+        if (row.status === 'published' && row.id !== homeDesignId) {
+          await request('/rest/v1/buyer_homepage_designs?id=eq.' + encodeURIComponent(row.id), 'PATCH', { status: 'draft', updated_by: s.user.id }, s.access_token);
+        }
+      }
+      await request('/rest/v1/buyer_homepage_designs?id=eq.' + encodeURIComponent(homeDesignId), 'PATCH',
+        { status: 'published', published_at: new Date().toISOString(), updated_by: s.user.id }, s.access_token);
+      await loadHomeDesigns(s);
+      Alert.alert('Published', 'Buyer Home Screen par naya design publish ho gaya. Buyer app next refresh par design load karegi.');
+    } catch (e) { Alert.alert('Publish nahi hua', e.message); }
+    finally { setHomeDesignSaving(false); }
+  };
+
+  const deleteHomeDesign = (item) => {
+    Alert.alert('Delete design?', '“' + item.name + '” permanently delete hoga. Published design ko pehle unpublish karo.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: async () => {
+        setHomeDesignSaving(true);
+        try {
+          const s = await getValidAdminSession(session);
+          await request('/rest/v1/buyer_homepage_designs?id=eq.' + encodeURIComponent(item.id) + '&status=neq.published', 'DELETE', undefined, s.access_token);
+          if (homeDesignId === item.id) startNewHomeDesign();
+          await loadHomeDesigns(s);
+        } catch (e) { Alert.alert('Delete nahi hua', e.message); }
+        finally { setHomeDesignSaving(false); }
+      }}
+    ]);
+  };
 
   const pickCategoryAsset = async (setter, aspect = [1, 1]) => {
     try {
@@ -865,12 +973,53 @@ export default function App() {
           <Text style={[styles.tabText, activeTab === 'homecats' && styles.tabTextActive]}>⌂  Home Cats</Text>
           <Text style={[styles.tabHint, activeTab === 'homecats' && styles.tabHintActive]}>Manage</Text>
         </TouchableOpacity>
+        <TouchableOpacity onPress={() => { setActiveTab('designstudio'); loadHomeDesigns(); }} style={[styles.tabButton, activeTab === 'designstudio' && styles.tabActive]}>
+          <Text style={[styles.tabText, activeTab === 'designstudio' && styles.tabTextActive]}>✦ UI Design</Text>
+          <Text style={[styles.tabHint, activeTab === 'designstudio' && styles.tabHintActive]}>Home Builder</Text>
+        </TouchableOpacity>
         <TouchableOpacity onPress={() => { setActiveTab('variants'); loadCategories(); loadVariantTemplates(); }} style={[styles.tabButton, activeTab === 'variants' && styles.tabActive]}>
           <Text style={[styles.tabText, activeTab === 'variants' && styles.tabTextActive]}>◇ Variants</Text>
           <Text style={[styles.tabHint, activeTab === 'variants' && styles.tabHintActive]}>Options</Text>
         </TouchableOpacity>
       </ScrollView>
-      {activeTab === 'variants' ? (
+      {activeTab === 'designstudio' ? (
+        <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={homeDesignLoading} onRefresh={() => loadHomeDesigns()} />}>
+          <View style={styles.card}>
+            <Text style={styles.shopName}>NearKart Home Screen Builder</Text>
+            <Text style={styles.owner}>Buyer app ke liye supported sections ka design banao. Draft save karne ke baad Publish karo. Sirf ek design ek waqt par live rahega.</Text>
+            <TouchableOpacity onPress={startNewHomeDesign} style={[styles.outlineBtn,{alignSelf:'flex-start'}]}><Text style={styles.outlineText}>＋ New design</Text></TouchableOpacity>
+            <Text style={styles.label}>DESIGN NAME</Text>
+            <TextInput style={styles.input} value={homeDesignName} onChangeText={setHomeDesignName} placeholder="Buyer Home Design" />
+            <Text style={styles.label}>HOME SCREEN LAYOUT (JSON)</Text>
+            <TextInput style={[styles.input,{minHeight:300,textAlignVertical:'top',fontFamily:Platform.OS==='ios'?'Menlo':'monospace',fontSize:11}]} multiline autoCapitalize="none" value={homeDesignConfig} onChangeText={setHomeDesignConfig} placeholder='{"schema_version":1,"sections":[]}' />
+            <Text style={styles.owner}>Supported section types: banner, text, categories, products, shops. Sections ka order JSON array mein upar se neeche set hota hai. Maximum 20 sections.</Text>
+            <TouchableOpacity style={[styles.primaryBtn,homeDesignSaving&&styles.primaryDisabled]} onPress={saveHomeDesign} disabled={homeDesignSaving}>
+              {homeDesignSaving?<ActivityIndicator color="#fff"/>:<Text style={styles.primaryText}>SAVE DRAFT</Text>}
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.approveBtn,{marginTop:10,opacity:homeDesignSaving?0.6:1}]} onPress={publishHomeDesign} disabled={homeDesignSaving}>
+              <Text style={styles.actionText}>PUBLISH TO BUYER HOME</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={styles.card}>
+            <View style={styles.cardTop}><Text style={styles.shopName}>Saved Home Designs</Text><Text style={styles.pending}>{homeDesigns.length} DESIGNS</Text></View>
+            {homeDesignLoading?<ActivityIndicator style={{margin:18}} color="#087f70"/>:homeDesigns.map(item=>(
+              <View key={item.id} style={{paddingVertical:12,borderBottomWidth:1,borderBottomColor:'#edf1f6'}}>
+                <View style={styles.cardTop}>
+                  <Text style={styles.owner}>{item.name} · v{item.version}</Text>
+                  <Text style={[styles.pending,{backgroundColor:item.status==='published'?'#e4f7f2':'#edf1f6',color:item.status==='published'?'#087f70':'#60738b'}]}>{item.status.toUpperCase()}</Text>
+                </View>
+                <Text style={styles.owner}>{(item.config?.sections||[]).length} sections · Updated {dateText(item.updated_at)}</Text>
+                <View style={styles.actions}>
+                  <TouchableOpacity style={styles.cancelBtn} onPress={()=>{setHomeDesignId(item.id);setHomeDesignName(item.name);setHomeDesignConfig(JSON.stringify(item.config||{},null,2));}}><Text style={styles.cancelText}>Edit</Text></TouchableOpacity>
+                  {item.status==='published'?<TouchableOpacity style={styles.outlineBtn} onPress={async()=>{try{const s=await getValidAdminSession(session);await request('/rest/v1/buyer_homepage_designs?id=eq.'+encodeURIComponent(item.id),'PATCH',{status:'draft',updated_by:s.user.id},s.access_token);await loadHomeDesigns(s);}catch(e){Alert.alert('Unpublish nahi hua',e.message);}}}><Text style={styles.outlineText}>Unpublish</Text></TouchableOpacity>:null}
+                  <TouchableOpacity style={styles.rejectBtn} onPress={()=>deleteHomeDesign(item)}><Text style={styles.actionText}>Delete</Text></TouchableOpacity>
+                </View>
+              </View>
+            ))}
+            {!homeDesignLoading&&!homeDesigns.length?<Text style={styles.emptyText}>Abhi koi design save nahi hua.</Text>:null}
+          </View>
+        </ScrollView>
+      ) : activeTab === 'variants' ? (
         <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={variantTemplatesLoading} onRefresh={() => loadVariantTemplates()} />}>
           <View style={[styles.card, cardResponsiveStyle]}>
             <Text style={styles.shopName}>Category-wise Product Variant Options</Text>
