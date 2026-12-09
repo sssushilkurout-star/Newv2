@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
-  SafeAreaView, View, Text, TextInput, TouchableOpacity, ScrollView,
+  SafeAreaView, View, Text, TextInput, TouchableOpacity, ScrollView, useWindowDimensions,
   ActivityIndicator, Alert, StatusBar, RefreshControl, StyleSheet, KeyboardAvoidingView, Platform, Image
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -140,7 +140,7 @@ const dateText = (value) => {
   return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString('en-IN');
 };
 
-export default function App() {
+export default function App() {\n  const { width: windowWidth } = useWindowDimensions();\n  const compactLayout = windowWidth < 380;\n  const cardResponsiveStyle = { padding: compactLayout ? 13 : windowWidth >= 600 ? 22 : 17 };
   // Create the Android notification channel that uses NearKart's bundled alert sound.
   useEffect(() => {
     if (Platform.OS === 'android') {
@@ -842,7 +842,7 @@ export default function App() {
         <TouchableOpacity onPress={logout} style={styles.logoutBtn}><Text style={styles.logoutText}>↗  Logout</Text></TouchableOpacity>
       </View>
       <ScrollView horizontal style={styles.tabBarViewport} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabBarScroll}>
-        <TouchableOpacity onPress={() => setActiveTab('shops')} style={[styles.tabButton, activeTab === 'shops' && styles.tabActive]}>
+        <TouchableOpacity onPress={() => setActiveTab('shops')} style={[styles.tabButton, { width: Math.max(88, Math.min(116, windowWidth / 5.35)) }, activeTab === 'shops' && styles.tabActive]}>
           <Text style={[styles.tabText, activeTab === 'shops' && styles.tabTextActive]}>🏪  Shops</Text>
           <Text style={[styles.tabHint, activeTab === 'shops' && styles.tabHintActive]}>Management</Text>
         </TouchableOpacity>
@@ -869,7 +869,7 @@ export default function App() {
       </ScrollView>
       {activeTab === 'variants' ? (
         <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={variantTemplatesLoading} onRefresh={() => loadVariantTemplates()} />}>
-          <View style={styles.card}>
+          <View style={[styles.card, cardResponsiveStyle]}>
             <Text style={styles.shopName}>Category-wise Product Variant Options</Text>
             <Text style={styles.owner}>Seller ko selected category ke hisaab se ye options dikhaye jayenge. JSON format: [{'{'}"name":"Size","values":["S","M","L"]{'}'}]</Text>
             <Text style={styles.label}>SELECT CATEGORY</Text>
@@ -908,7 +908,7 @@ export default function App() {
             <TextInput style={styles.input} value={homeCategoryOrder} onChangeText={setHomeCategoryOrder} keyboardType="number-pad" placeholder="10" placeholderTextColor="#94a3b8" />
             <Text style={styles.label}>CATEGORY IMAGE (OPTIONAL)</Text>
             <TouchableOpacity onPress={() => pickCategoryAsset(setHomeCategoryPhoto, [1, 1])} style={{ minHeight: 105, borderWidth: 1, borderStyle: 'dashed', borderColor: '#9aabbf', borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8fafd', overflow: 'hidden' }}>
-              {homeCategoryPhoto?.uri ? <Image source={{ uri: homeCategoryPhoto.uri }} style={{ width: 92, height: 92, borderRadius: 46 }} /> : <Text style={{ color: '#52647c', fontWeight: '800' }}>＋ Select image (or leave blank for outline icon)</Text>}
+              {homeCategoryPhoto?.uri ? <Image source={{ uri: homeCategoryPhoto.uri }} style={{ width: 92, height: 92, borderRadius: 46 }} /> : <Text style={{ color: '#b7c9df', fontWeight: '800' }}>＋ Select image (or leave blank for outline icon)</Text>}
             </TouchableOpacity>
             {homeCategoryPhoto?.uri ? <TouchableOpacity onPress={() => setHomeCategoryPhoto({ remove: true, uri: null, dataUri: null })} style={{ alignSelf: 'flex-start', paddingVertical: 8 }}><Text style={{ color: '#b42332', fontWeight: '900', fontSize: 11 }}>✕ Remove current photo</Text></TouchableOpacity> : null}
             <TouchableOpacity style={[styles.primaryBtn, homeCategorySaving && styles.primaryDisabled]} onPress={saveHomeCategory} disabled={homeCategorySaving}>
@@ -1092,7 +1092,7 @@ export default function App() {
               <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#edf1f6' }}>
                 <Image source={{ uri: p.image_url }} style={{ width: 56, height: 56, borderRadius: 11, backgroundColor: '#edf1f6' }} />
                 <View style={{ flex: 1, marginLeft: 12 }}>
-                  <Text style={{ fontSize: 13, fontWeight: '900', color: '#172b4d' }}>{p.name}</Text>
+                  <Text style={{ fontSize: 13, fontWeight: '900', color: '#edf5ff' }}>{p.name}</Text>
                   <Text style={{ fontSize: 11, color: '#718198', marginTop: 4 }}>{p.category}{p.brand_name ? ' • ' + p.brand_name : ''}</Text>
                 </View>
                 <TouchableOpacity onPress={() => startEditMasterProduct(p)} style={{ backgroundColor: '#e7f8f3', borderWidth: 1, borderColor: '#bfe8dc', borderRadius: 10, paddingHorizontal: 13, paddingVertical: 9 }}>
@@ -1218,9 +1218,9 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  safe:{flex:1,backgroundColor:'#f4f7fc'},
+  safe:{flex:1,backgroundColor:'#07172f'},
   center:{flex:1,alignItems:'center',justifyContent:'center',backgroundColor:'#f4f7fc'},
-  loginWrap:{flex:1,justifyContent:'center',paddingHorizontal:22,backgroundColor:'#0b1d3a',overflow:'hidden'},
+  loginWrap:{flex:1,justifyContent:'center',paddingHorizontal:22,backgroundColor:'#07172f',overflow:'hidden'},
   loginContent:{width:'100%',maxWidth:460,alignSelf:'center'},
   glowOne:{position:'absolute',width:280,height:280,borderRadius:140,backgroundColor:'#153d68',top:-115,right:-100,opacity:.8},
   glowTwo:{position:'absolute',width:220,height:220,borderRadius:110,backgroundColor:'#123f4c',bottom:-95,left:-95,opacity:.65},
