@@ -616,7 +616,7 @@ export default function App() {
           if (parsed?.access_token) {
             const activeSession = await getValidAdminSession(parsed);
             setSession(activeSession);
-            await Promise.all([loadRequests(activeSession), loadShopManagement(activeSession), loadMasterProducts(activeSession), loadCategories(activeSession)]);
+            await Promise.all([loadRequests(activeSession), loadShopManagement(activeSession), loadMasterProducts(activeSession), loadCategories(activeSession), loadCategoryUnits(activeSession)]);
           }
         }
       } catch (e) {}
