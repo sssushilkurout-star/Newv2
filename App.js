@@ -289,7 +289,7 @@ export default function App() {
   }, [session]);
 
   const saveShopCategory = async () => {
-    const name = shopCategoryName.trim().replace(/\\s+/g, ' ');
+    const name = shopCategoryName.trim().replace(/\s+/g, ' ');
     if (!name) { Alert.alert('Name required', 'Shop Category ka naam enter karo.'); return; }
     setShopCategorySaving(true);
     try {
