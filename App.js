@@ -162,13 +162,29 @@ export default function App() {
   // Create the Android notification channel that uses NearKart's bundled alert sound.
   useEffect(() => {
     if (Platform.OS === 'android') {
-      Notifications.setNotificationChannelAsync('nearkart-alerts', {
-        name: 'NearKart Alerts',
-        importance: Notifications.AndroidImportance.MAX,
-        sound: 'nearkart_notification.wav',
-        vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#1457c5',
-      }).catch((error) => console.log('Notification channel setup error:', error));
+      Promise.all([
+        Notifications.setNotificationChannelAsync('nearkart-alerts', {
+          name: 'NearKart Alerts',
+          importance: Notifications.AndroidImportance.MAX,
+          sound: 'nearkart_notification.wav',
+          vibrationPattern: [0, 250, 250, 250],
+          lightColor: '#1457c5',
+        }),
+        Notifications.setNotificationChannelAsync('orders_v3', {
+          name: 'NearKart Order Alerts',
+          importance: Notifications.AndroidImportance.MAX,
+          sound: 'nearkart_notification.wav',
+          vibrationPattern: [0, 350, 150, 350],
+          lightColor: '#1457c5',
+        }),
+        Notifications.setNotificationChannelAsync('offers_v3', {
+          name: 'NearKart Offers',
+          importance: Notifications.AndroidImportance.DEFAULT,
+          sound: 'nearkart_notification.wav',
+          vibrationPattern: [0, 180, 120, 180],
+          lightColor: '#1457c5',
+        }),
+      ]).catch((error) => console.log('Notification channel setup error:', error));
     }
   }, []);
 
