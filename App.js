@@ -133,6 +133,24 @@ async function request(path, method = 'GET', body, token) {
   return data;
 }
 
+async function registerAdminPushToken(activeSession) {
+  if (Platform.OS !== 'android' || !activeSession?.access_token) return;
+  try {
+    let permission = await Notifications.getPermissionsAsync();
+    if (permission.status !== 'granted') permission = await Notifications.requestPermissionsAsync();
+    if (permission.status !== 'granted') return;
+    const deviceToken = await Notifications.getDevicePushTokenAsync();
+    if (!deviceToken?.data) return;
+    await request('/rest/v1/rpc/register_push_token', 'POST', {
+      p_token: deviceToken.data,
+      p_platform: 'android-fcm',
+      p_device_name: 'NearKart Admin Android',
+    }, activeSession.access_token);
+  } catch (error) {
+    console.log('Admin FCM token registration failed:', error?.message || error);
+  }
+}
+
 const money = (value) => '₹' + Number(value || 0).toLocaleString('en-IN');
 const dateText = (value) => {
   if (!value) return '—';
@@ -647,6 +665,7 @@ export default function App() {
           if (parsed?.access_token) {
             const activeSession = await getValidAdminSession(parsed);
             setSession(activeSession);
+            await registerAdminPushToken(activeSession);
             await Promise.all([loadRequests(activeSession), loadShopManagement(activeSession), loadMasterProducts(activeSession), loadCategories(activeSession), loadCategoryUnits(activeSession)]);
           }
         }
@@ -671,6 +690,7 @@ export default function App() {
       setSession(next);
       await writeAdminSession(JSON.stringify(next));
       setPassword('');
+      await registerAdminPushToken(next);
       await Promise.all([loadRequests(next), loadShopManagement(next), loadMasterProducts(next), loadCategories(next), loadCategoryUnits(next)]);
     } catch (e) {
       Alert.alert('Login failed', e.message);
