@@ -18,7 +18,8 @@
       "adaptiveIcon": {
         "foregroundImage": "./nearkart-icon.png",
         "backgroundColor": "#FFFFFF"
-      }
+      },
+      "googleServicesFile": "./google-services.json"
     },
     "plugins": [
       [
